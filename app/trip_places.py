@@ -9,6 +9,7 @@ from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
 from fastapi import APIRouter, HTTPException, Response
+from pydantic import Field
 
 from app.florida import inside_ring, is_in_florida
 from app.mission_contracts import Contract, Coordinates, Place, TripCategory
@@ -26,6 +27,7 @@ class TripPlacesRequest(Contract):
     category: TripCategory
     city: str | None
     region: Coordinates
+    keyword: str | None = Field(default=None, min_length=1, max_length=120)
 
 
 def read_json(url, timeout=6):
@@ -61,7 +63,7 @@ def city_polygons(city, cache_window):
 
 
 @lru_cache(maxsize=96)
-def mapped_places(category, city, lat, lon, cache_window):
+def mapped_places(category, city, lat, lon, cache_window, keyword=None):
     tag, value = category.split(":", 1)
     polygons = city_polygons(city, cache_window) if city else []
     if city and not polygons:
@@ -72,17 +74,22 @@ def mapped_places(category, city, lat, lon, cache_window):
         lat, lon = (bounds[1] + bounds[3]) / 2, (bounds[0] + bounds[2]) / 2
     else:
         bounds = (lon - 0.4, lat - 0.4, lon + 0.4, lat + 0.4)
-    params = urlencode({
+    params = {
         "include": f"osm.{tag}.{value}", "bbox": ",".join(map(str, bounds)),
         "lat": lat, "lon": lon, "zoom": 12, "limit": 50, "dedupe": 0,
-    })
-    payload = read_json(URL + "?" + params, timeout=8)
+    }
+    name_match = None
+    if keyword:
+        params["q"] = keyword
+        name_match = re.compile(r"(?<!\w)" + re.escape(keyword) + r"(?!\w)", re.IGNORECASE)
+    payload = read_json(URL + "?" + urlencode(params), timeout=8)
     places = []
     for feature in payload["features"]:
         tags = feature["properties"]
         name = tags.get("name")
         if (tags.get("osm_key") != tag or tags.get("osm_value") != value
-                or not name or len(name) > 240 or feature["geometry"]["type"] != "Point"):
+                or not name or len(name) > 240 or (name_match and not name_match.search(name))
+                or feature["geometry"]["type"] != "Point"):
             continue
         longitude, latitude = feature["geometry"]["coordinates"]
         street = " ".join(filter(None, (tags.get("housenumber"), tags.get("street"))))
@@ -108,6 +115,8 @@ def trip_places(payload: TripPlacesRequest, response: Response) -> list[Place]:
     city = payload.city
     if city and (len(city) > 80 or not re.fullmatch(r"[\w .'-]+", city)):
         raise HTTPException(422, "Use a Florida city name.")
+    if city:
+        city = re.sub(r"^ft\.?\s+", "Fort ", city, flags=re.IGNORECASE)
     lat = round(payload.region.lat * 2) / 2
     lon = round(payload.region.lon * 2) / 2
     if not (24 <= lat <= 31.5 and -88 <= lon <= -79.5):
@@ -115,7 +124,8 @@ def trip_places(payload: TripPlacesRequest, response: Response) -> list[Place]:
     if not slots.acquire(blocking=False):
         raise HTTPException(503, "Place search is busy. Try again.")
     try:
-        return mapped_places(category, city, None if city else lat, None if city else lon, int(monotonic() // 300))
+        return mapped_places(category, city, None if city else lat, None if city else lon,
+                             int(monotonic() // 300), payload.keyword)
     except (OSError, ValueError, TypeError, AttributeError, KeyError):
         raise HTTPException(503, "Category search is temporarily unavailable.") from None
     finally:

@@ -38,14 +38,18 @@ TRIP_SYSTEM = (
     "Put tags only in category. Choose a precise OpenStreetMap tag. "
     "Examples: grocery stores use shop:supermarket, mechanics use shop:car_repair, a game store "
     "normally uses shop:video_games, a tabletop game store uses shop:games, and bookstores use shop:books. "
-    "For a category search set destination and follow_up to null. A request for a general category "
+    "For a category search set follow_up to null. Set destination to a requested venue-name keyword "
+    "that must match, if any. For example, 'IMAX theater at 5pm' uses category amenity:cinema, "
+    "destination IMAX, and city null. Ignore showtimes when extracting place fields. "
+    "A request for a general category "
     "does not need a business name. If unsure of a tag, ask what kind of place or business to search. "
     "Phrases like 'help me find one' and 'yes, search for me' continue the previous request. "
-    "Keep its destination or category and city unless the user changes them. When the user "
+    "Keep its destination keyword, category, and city unless the user changes them. When the user "
     "accepts an offered general search and there is a known category, clear follow_up and search. "
     "If the user wants somewhere in a city and has not picked a place or category, keep the city "
     "and ask what kind of place they want. A request to go to the city itself is a named destination. "
-    "Use the requested search city only, without state or ZIP, or null to use the selected starting area. "
+    "Use the requested search city only, without state or ZIP. Expand abbreviations like Ft to Fort. "
+    "If the user gives no city, use null and search near the starting point without asking for a city. "
     "For a missing destination, competing options or unverified requirements like "
     "open now or specific services, ask one short helpful question in follow_up. Preserve a known category or "
     "city for the next message. If a constraint cannot be verified, offer a general search or ask for a name. "
@@ -164,6 +168,15 @@ def trip_assist(payload: TripAssistRequest, response: Response) -> TripIntent:
     body = provider_body(payload.model_dump_json(), TripAssistResult, TRIP_SYSTEM, "breez_trip_intent")
     result = request_model(body, TripAssistResult, "AI trip planning", "You can still search for a destination.",
                            max_request_bytes=5000)
+    # Keep a clear IMAX request local even if the model asks for a city.
+    if re.fullmatch(
+        r"imax(?: (?:movie )?theat(?:er|re)s?)?(?: at \d{1,2}(?::\d{2})?\s*[ap]m)?",
+        reply,
+    ):
+        return result.model_copy(update={
+            "category": "amenity:cinema", "destination": "IMAX", "city": None,
+            "follow_up": None, "reply_options": [],
+        })
     if (not result.category and not result.follow_up and result.destination
             and re.fullmatch(r"[a-z][a-z0-9_]*:[a-z][a-z0-9_]*", result.destination)
             and len(result.destination) <= 64):

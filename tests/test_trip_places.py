@@ -30,3 +30,19 @@ class TripCategoryTests(TestCase):
         with self.assertRaises(ValidationError):
             TripPlacesRequest(category="shop:video_games&include=airport", city=None,
                               region={"lat": 28, "lon": -82})
+
+    def test_imax_keyword_filters_out_generic_cinemas(self):
+        features = [{
+            "properties": {"name": name, "osm_key": key, "osm_value": category},
+            "geometry": {"type": "Point", "coordinates": [-80.14, 26.12]},
+        } for name, key, category in [
+            ("Neighborhood Cinema", "amenity", "cinema"),
+            ("Autonation IMAX", "amenity", "cinema"),
+            ("IMAX Store", "shop", "electronics"),
+        ]]
+        with patch("app.trip_places.read_json", return_value={"features": features}) as lookup:
+            results = mapped_places("amenity:cinema", None, 26, -80, 0, "IMAX")
+        query = parse_qs(urlsplit(lookup.call_args.args[0]).query)
+        self.assertEqual(query["q"], ["IMAX"])
+        self.assertEqual(query["include"], ["osm.amenity.cinema"])
+        self.assertEqual([place.name for place in results], ["Autonation IMAX"])

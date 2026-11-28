@@ -35,3 +35,13 @@ class TripAssistTests(TestCase):
             pending = self.mechanic("Would you like to see general auto repair shops?")
             trip_assist(TripAssistRequest(message="Yes, search for me", previous=pending), Response())
             self.assertEqual(model.call_count, 2)
+
+    def test_imax_query_searches_nearby_even_if_model_asks_for_city(self):
+        result = TripAssistResult(destination=None, category="amenity:cinema", city=None,
+                                  follow_up="Which Florida city should I search in?", reply_options=[])
+        with patch("app.concierge.request_model", return_value=result):
+            intent = trip_assist(TripAssistRequest(message="imax theater at 5pm"), Response())
+        self.assertEqual(intent.destination, "IMAX")
+        self.assertEqual(intent.category, "amenity:cinema")
+        self.assertIsNone(intent.city)
+        self.assertIsNone(intent.follow_up)

@@ -3,7 +3,7 @@ import { floridaPoly, isInFlorida } from "./geography.js?v=1";
 import { startMap } from "./traffic.js?v=9";
 import { createFoodOrder, readFoodMission } from "./food-order.js?v=9";
 import { simulateMission } from "./simulation.js?v=3";
-import { findTripPlaces, tripCategoryName } from "./trip-places.js?v=4";
+import { findTripPlaces, tripCategoryName } from "./trip-places.js?v=5";
 
 const planTypes = {
   trip: { title: "Plan a trip", label: "Where do you want to go?", placeholder: "Enter a destination", summary: "Trip draft" },
@@ -20,6 +20,7 @@ let tripAssistRequest;
 let tripIntent;
 const tripAssistant = document.querySelector("#trip-assistant");
 const tripAssistForm = document.querySelector("#trip-assist-form");
+const tripSearchAgain = document.querySelector("#trip-search-again");
 const tripAssistMessage = document.querySelector("#trip-assist-message");
 const tripAssistStatus = document.querySelector("#trip-assist-status");
 const tripAssistSubmit = document.querySelector("#trip-assist-submit");
@@ -130,7 +131,7 @@ function openPlan(type, place, useAI = false) {
     ? "Distances are straight-line estimates." : "Set a starting point to see distances.";
   document.querySelector("#destination-status").textContent = selectedDestination?.address ?? "";
   dialog.showModal();
-  (useAI ? tripAssistMessage : planInput).focus();
+  (useAI ? selectedDestination ? simulateTrip : tripAssistMessage : planInput).focus();
 }
 
 function setTripMode(useAI) {
@@ -139,7 +140,8 @@ function setTripMode(useAI) {
   tripIntent = null;
   tripAssistForm.reset();
   showTripQuestion();
-  tripAssistStatus.textContent = "";
+  tripAssistStatus.textContent = useAI && selectedDestination ? "Selected: " + selectedDestination.name : "";
+  showTripPrompt(!selectedDestination);
   tripAssistant.hidden = !useAI;
   manualDestination.hidden = useAI;
   planInput.disabled = useAI;
@@ -153,7 +155,7 @@ function setTripMode(useAI) {
 
 tripModeSwitch.addEventListener("click", () => {
   setTripMode(true);
-  tripAssistMessage.focus();
+  (selectedDestination ? simulateTrip : tripAssistMessage).focus();
 });
 document.querySelector("#trip-manual").addEventListener("click", () => {
   setTripMode(false);
@@ -303,6 +305,18 @@ function cancelTripAssist() {
   tripAssistSubmit.disabled = false;
 }
 
+function showTripPrompt(visible) {
+  tripAssistForm.hidden = !visible;
+  tripSearchAgain.hidden = visible;
+}
+
+tripSearchAgain.addEventListener("click", () => {
+  selectedDestination = null;
+  planInput.value = "";
+  setTripMode(true);
+  tripAssistMessage.focus();
+});
+
 function showTripQuestion(intent) {
   const question = intent?.follow_up;
   tripAssistQuestion.hidden = !question;
@@ -358,27 +372,36 @@ async function submitTripAssist(message) {
     }
 
     showTripQuestion();
+    showTripPrompt(false);
+    tripSearchAgain.hidden = true;
+    tripAssistMessage.value = "";
     const target = category
-      ? tripCategoryName(category).toLowerCase() + (city ? " in " + city : " near your starting area")
+      ? (destination ? destination + " " : "") + tripCategoryName(category).toLowerCase()
+        + (city ? " in " + city : " near your starting area")
       : destination;
     tripAssistStatus.textContent = "Looking for " + target + "…";
     const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(21000)]);
     let places;
     try {
-      places = category ? await findTripPlaces(category, city, startingPoint, signal) :
+      places = category ? await findTripPlaces(category, city, destination, startingPoint, signal) :
         (await searchPlaces(destination, signal, startingPoint)).places.filter(place => place.kind !== "completion");
     } catch {
-      if (!controller.signal.aborted) tripAssistStatus.textContent =
-        "I couldn’t look up " + target + " right now. Try again or switch to manual search.";
+      if (!controller.signal.aborted) {
+        tripSearchAgain.hidden = false;
+        tripAssistStatus.textContent =
+          "I couldn’t look up " + target + " right now. Try again or switch to manual search.";
+        tripSearchAgain.focus();
+      }
       return;
     }
     if (controller.signal.aborted || !dialog.open) return;
+    tripSearchAgain.hidden = false;
     tripSearch.setSuggestions(places);
     tripSearchPanel.hidden = places.length === 0;
     tripAssistStatus.textContent = places.length
-      ? "Choose a destination below." + (category ? " Matches are ordered by distance from your start." : "")
+      ? "Choose a destination below." + (destination === "IMAX" ? " Check showtimes with the theater." : "")
       : "I didn’t find a mapped match for " + target + ". Try another place or switch to manual search.";
-    (document.querySelector("#destination-results li") || tripAssistMessage).focus();
+    (document.querySelector("#destination-results li") || tripSearchAgain).focus();
   } catch {
     if (!controller.signal.aborted) tripAssistStatus.textContent = "AI trip planning is unavailable. Try again or switch to manual search.";
   } finally {

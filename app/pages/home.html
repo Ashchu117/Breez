@@ -12,7 +12,7 @@
   <link rel="stylesheet" href="/static/breez.css?v=24">
   <script defer src="https://cdn.jsdelivr.net/npm/maplibre-gl@5.12.0/dist/maplibre-gl.js"
           integrity="sha384-7+0QVD3+GoeOjaW35yTmpj0FR1K45ugw4ZUY0qEFomHSmAude6e9nB6/Xy5aPnzQ" crossorigin="anonymous"></script>
-  <script type="module" src="/static/home.js?v=32"></script>
+  <script type="module" src="/static/home.js?v=33"></script>
 </head>
 <body>
   <header class="site-header">
@@ -186,8 +186,9 @@
         <label for="trip-assist-message" id="trip-assist-label">Where would you like to go?</label>
         <input id="trip-assist-message" required maxlength="500" autocomplete="off" placeholder="I’d like to visit Cocoa Beach">
         <button class="save" id="trip-assist-submit" type="submit">Find destination</button>
-        <p class="search-status" id="trip-assist-status" role="status"></p>
       </form>
+      <p class="search-status" id="trip-assist-status" role="status"></p>
+      <button class="text-button" id="trip-search-again" type="button" hidden>Search again</button>
     </section>
     <form id="plan-form">
       <div id="manual-destination">

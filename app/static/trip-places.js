@@ -6,6 +6,7 @@ const categoryNames = {
   pharmacy: "Pharmacies",
   restaurant: "Restaurants",
   cafe: "Cafés",
+  cinema: "Movie theaters",
   park: "Parks",
   hospital: "Hospitals",
   car_repair: "Auto repair shops",
@@ -19,11 +20,11 @@ export function tripCategoryName(category) {
   return Object.hasOwn(categoryNames, value) ? categoryNames[value] : value.replaceAll("_", " ");
 }
 
-export async function findTripPlaces(category, city, origin, signal) {
+export async function findTripPlaces(category, city, keyword, origin, signal) {
   const response = await fetch("/api/trip-places", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ category, city, region: regionalPoint(origin) }),
+    body: JSON.stringify({ category, city, keyword, region: regionalPoint(origin) }),
     signal,
   });
   if (!response.ok) throw new Error("Category search unavailable");
