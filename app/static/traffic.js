@@ -5,7 +5,7 @@ const title = document.querySelector("#traffic-area");
 const trafficStatus = document.querySelector("#traffic-status");
 const trafficPanel = document.querySelector(".traffic-info");
 const recenter = document.querySelector("#recenter-map");
-const mouseGuide = document.querySelector("#map-mouse-guide");
+const controlsGuide = document.querySelector("#map-controls-guide");
 const retryTraffic = document.querySelector("#retry-traffic");
 const MAX_SNAPSHOT_AGE = 15 * 60 * 1000;
 const timeFormatter = new Intl.DateTimeFormat(undefined, {
@@ -172,7 +172,7 @@ export function startMap() {
     drawRoute = installRouteOverlay(map);
     drawRoute(deliveryRoute);
     recenter.hidden = false;
-    mouseGuide.hidden = false;
+    controlsGuide.hidden = false;
     recenter.addEventListener("click", moveToArea);
     retryTraffic.addEventListener("click", refreshTraffic);
     refreshTraffic();
