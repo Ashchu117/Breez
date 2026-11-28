@@ -41,17 +41,7 @@ a { color: inherit; }
   text-decoration: none;
 }
 
-.brand-mark {
-  display: grid;
-  place-items: center;
-  color: var(--ink);
-  background: var(--accent);
-  width: 1.9rem;
-  height: 1.9rem;
-  border-radius: 0.5rem;
-  font-size: 1.35rem;
-  line-height: 1;
-}
+.brand-mark { display: block; width: auto; height: 1.9rem; }
 
 .location-button, .text-button {
   color: var(--accent);
