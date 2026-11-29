@@ -255,7 +255,34 @@ async function namedPlaces(query, bias, signal) {
   return replies.flatMap((reply) => reply.status === "fulfilled" ? reply.value : []);
 }
 
+export async function localPlaceRequest(path, input, origin, signal) {
+  const { lat, lon } = origin ?? floridaPoly;
+  const response = await fetch(path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ ...input, region: { lat: +lat.toFixed(4), lon: +lon.toFixed(4) } }),
+    signal,
+  });
+  if (!response.ok) throw new Error("Local place search unavailable");
+  return response.json();
+}
+
 export async function searchPlaces(query, signal, origin, preview = () => {}) {
+  if (!NUMBERED_ADDRESS.test(query) && !deerfieldCompletion(query)) {
+    try {
+      const local = await localPlaceRequest("/api/place-suggestions", { keyword: query }, origin, signal);
+      const known = localPlaces.filter(place => normalized(place.name).startsWith(normalized(query)));
+      const results = mergePlaces([...known, ...local.places]);
+      if (results.length || !local.allow_fallback) return { places: results, partial: false };
+    } catch (error) {
+      if (signal.aborted) throw error;
+      return { places: [], partial: true };
+    }
+  }
+  return searchExternalPlaces(query, signal, origin, preview);
+}
+
+async function searchExternalPlaces(query, signal, origin, preview) {
   const bias = regionalPoint(origin ?? floridaPoly);
   const key = [bias.lat, bias.lon, query.toLowerCase()].join(":");
   if (cache.has(key)) return { places: cache.get(key), partial: false };
@@ -425,7 +452,7 @@ export function createPlaceSearch({ input, list, status, getOrigin = () => null,
       } catch {
         if (!controller.signal.aborted) status.textContent = "Florida search temporarily unavailable. Try again shortly.";
       }
-    }, NUMBERED_ADDRESS.test(query) ? 500 : 325);
+    }, 175);
   });
 
   input.addEventListener("keydown", (event) => {

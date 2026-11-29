@@ -1,32 +1,83 @@
+from contextlib import closing
+from sqlite3 import connect
 from unittest import TestCase
-from unittest.mock import patch
-from urllib.parse import parse_qs, urlsplit
 
 from fastapi import Response
 from pydantic import ValidationError
 
-from app.trip_places import TripPlacesRequest, mapped_places, trip_places
+from app.local_places import bundled_index, search_category, search_index
+from app.trip_places import TripPlacesRequest, place_suggestions
 
 
-class TripCategoryTests(TestCase):
-    def test_new_category_filters_results_using_provider_tag(self):
-        features = [{
-            "properties": {"name": name, "osm_key": "shop", "osm_value": category},
-            "geometry": {"type": "Point", "coordinates": [-81.95, 28.04]},
-        } for name, category in [("Game shop", "video_games"), ("Other shop", "supermarket")]]
-        with patch("app.trip_places.read_json", return_value={"features": features}) as lookup:
-            results = mapped_places("shop:video_games", None, 28, -82, 0)
-            query = parse_qs(urlsplit(lookup.call_args.args[0]).query)
-            self.assertEqual(query["include"], ["osm.shop.video_games"])
-            self.assertEqual([place.name for place in results], ["Game shop"])
+DEERFIELD = (26.312, -80.093)
+LAKELAND = (28.047, -81.95)
+CATEGORIES = ("arcade", "beach", "movie theater", "coffee", "bowling", "park", "auto repair")
 
-    def test_legacy_category_is_forwarded_as_a_tag(self):
-        payload = TripPlacesRequest(category="car_repair", city=None, region={"lat": 28, "lon": -82})
-        with patch("app.trip_places.mapped_places", return_value=[]) as lookup:
-            trip_places(payload, Response())
-            self.assertEqual(lookup.call_args.args[0], "shop:car_repair")
 
-    def test_filter_syntax_rejects_extra_parameters(self):
+class TripPlaceTests(TestCase):
+    def test_index_schema(self):
+        _, path = bundled_index()
+        with closing(connect(path)) as db:
+            schema = dict(db.execute("SELECT name, sql FROM sqlite_master"))
+            self.assertIn("unicode61 remove_diacritics 2", schema["places_fts"])
+            self.assertIn("tokenize='trigram'", schema["places_trigram"])
+            self.assertGreater(db.execute("SELECT count(*) FROM places").fetchone()[0], 500_000)
+
+    def test_nearby_categories_use_both_origins(self):
+        for origin in (DEERFIELD, LAKELAND):
+            for category in CATEGORIES:
+                with self.subTest(origin=origin, category=category):
+                    self.assertTrue(search_index(None, category, *origin))
+        closest = search_index("natural:beach", None, *DEERFIELD)[0]
+        self.assertIn("Deerfield Beach", closest.address)
+        self.assertLess(abs(closest.lon - DEERFIELD[1]), 0.025)
+
+    def test_explicit_city_results_and_coverage_gaps(self):
+        for category in CATEGORIES:
+            for city, origin, empty in (
+                ("Deerfield Beach", DEERFIELD, "bowling"),
+                ("Lakeland", LAKELAND, "beach"),
+            ):
+                with self.subTest(city=city, category=category):
+                    matches = search_index(None, category, *origin, city)
+                    self.assertEqual(bool(matches), category != empty)
+        self.assertEqual(search_index(None, "Universal Studios", *DEERFIELD, "Deerfield Beach"), [])
+
+    def test_typos_and_partials(self):
+        for typo, category in (("arcde", "arcade"), ("movi theater", "movie theater")):
+            for origin in (DEERFIELD, LAKELAND):
+                self.assertEqual(search_category(typo, fuzzy=True), category)
+                self.assertEqual(search_index(None, typo, *origin), search_index(None, category, *origin))
+        for origin in (DEERFIELD, LAKELAND):
+            results = search_index(None, "dave and buster", *origin)
+            self.assertTrue(results)
+            self.assertTrue(all("buster" in place.name.lower() for place in results))
+        self.assertEqual(search_index(None, "dave and buster", *LAKELAND, "Lakeland"), [])
+        self.assertEqual(search_index(None, "Quie Waters Park", *DEERFIELD)[0].name, "Quiet Waters Park")
+
+    def test_named_landmarks_and_city(self):
+        for origin in (DEERFIELD, LAKELAND):
+            with self.subTest(origin=origin):
+                park = search_index(None, "Universal Studios", *origin)
+                self.assertEqual([p.name for p in park], ["Universal Studios Florida"])
+                self.assertIn("Orlando", park[0].address)
+                self.assertEqual(search_index(None, "Quiet Waters Park", *origin)[0].name, "Quiet Waters Park")
+                self.assertEqual(search_index(None, "Delray Beach", *origin)[0].name, "Delray Beach")
+                i = search_index("movie_theater", "IMAX", *origin)
+                self.assertTrue(i)
+                self.assertTrue(all("imax" in p.name.lower() for p in i))
+
+    def test_category_miss_disables_external_fallback(self):
+        payload = TripPlacesRequest(keyword="beach in Lakeland", region={"lat": LAKELAND[0], "lon": LAKELAND[1]})
+        result = place_suggestions(payload, Response())
+        self.assertEqual(result.places, [])
+        self.assertFalse(result.allow_fallback)
+
+    def test_explicit_input_and_named_miss(self):
+        payload = TripPlacesRequest(keyword="NobodyCanFindThisVenueZZZ",
+                                   region={"lat": LAKELAND[0], "lon": LAKELAND[1]})
+        result = place_suggestions(payload, Response())
+        self.assertEqual(result.places, [])
+        self.assertTrue(result.allow_fallback)
         with self.assertRaises(ValidationError):
-            TripPlacesRequest(category="shop:video_games&include=airport", city=None,
-                              region={"lat": 28, "lon": -82})
+            TripPlacesRequest(category="shop:video_games&include=airport", region={"lat": 28, "lon": -82})
