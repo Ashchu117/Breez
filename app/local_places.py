@@ -53,6 +53,9 @@ CATEGORY_EXCLUSIONS = {
     "auto repair": ("tag agency", "title agency", "dmv"),
     "park": ("south florida usa", "preschool playground"),
 }
+# The venue confirms miniature golf, which is absent from its Overture classification.
+# https://thefamilyfuncenter.com/attractions/adventure-golf/
+VERIFIED_CATEGORY_TAGS = {("family fun center", "lakeland"): {"mini golf"}}
 STOP_WORDS = {"a", "of", "the", "and"}
 BROAD_QUERIES = {"the", "and", "a", "florida", "near", "me", "somewhere", "places", "unknown"}
 index_lock = Lock()
@@ -145,15 +148,17 @@ def name_relevance(name, names, *, fuzzy):
     return best
 
 
-def rank(rows, name, terms, lat, lon, polygons, *, category=None, fuzzy=False, minimum=0):
+def rank(rows, name, terms, lat, lon, polygons, *, city_key=None, category=None, fuzzy=False, minimum=0):
     ranked = {}
     scale = cos(radians(lat))
     for row in rows:
         position = Place(name=row['name'], address=row['address'], lat=row['lat'], lon=row['lon'])
-        if polygons and not any(inside_ring(position, outer) and not any(
-                inside_ring(position, hole) for hole in holes) for outer, *holes in polygons):
+        verified = VERIFIED_CATEGORY_TAGS.get((row["name_norm"], row["city_norm"]), set())
+        if polygons and not (verified and row["city_norm"] == city_key) and not any(
+                inside_ring(position, outer) and not any(inside_ring(position, hole) for hole in holes)
+                for outer, *holes in polygons):
             continue
-        types = set(row["tags_norm"].split(" | "))
+        types = set(row["tags_norm"].split(" | ")) | verified
         names = [row["name_norm"], *row["aliases_norm"].split("|")]
         relevance = name_relevance(name, names, fuzzy=fuzzy)
         if (name and relevance <= minimum) or (terms and not terms.intersection(types)):
@@ -215,11 +220,13 @@ def search_connection(db, category, name, lat, lon, city=None):
         terms = {"public beach access", "public beach"}
 
     polygons = []
+    city_key = None
     if city:
         record = city_record(db, city)
         if record is None:
             return []
         polygons, scope = city_bounds(record)
+        city_key = record["city_norm"]
         boxes = [scope]
         lat, lon = record["lat"], record["lon"]
     elif parsed:
@@ -229,7 +236,10 @@ def search_connection(db, category, name, lat, lon, city=None):
 
     expressions = []
     if terms:
-        tag_query = "(" + " OR ".join("tags_norm : " + quoted(term) for term in sorted(terms)) + ")"
+        filters = ["tags_norm : " + quoted(term) for term in sorted(terms)]
+        filters.extend("name_norm : " + quoted(venue) for (venue, _), verified in VERIFIED_CATEGORY_TAGS.items()
+                       if terms & verified)
+        tag_query = "(" + " OR ".join(filters) + ")"
         expressions.append((tag_query + (" AND " + name_terms(name, prefix=False) if name else ""), name, terms))
         if parsed != "beach":
             # Some venues use a category only in their name. Keep a requested brand mandatory.
@@ -242,7 +252,7 @@ def search_connection(db, category, name, lat, lon, city=None):
     for expression, query_name, required in expressions:
         for box in boxes:
             rows = read_candidates(db, "places_fts", expression, lat, lon, box, query_name)
-            ranked = rank(rows, query_name, required, lat, lon, polygons, category=parsed)
+            ranked = rank(rows, query_name, required, lat, lon, polygons, city_key=city_key, category=parsed)
             if ranked:
                 best = ranked
             if len(best) >= 8:
@@ -253,7 +263,7 @@ def search_connection(db, category, name, lat, lon, city=None):
     if not best and name and (expression := trigram_expression(name)):
         for box in boxes:
             rows = read_candidates(db, "places_trigram", expression, lat, lon, box, name)
-            ranked = rank(rows, name, terms, lat, lon, polygons, category=parsed, fuzzy=True, minimum=4)
+            ranked = rank(rows, name, terms, lat, lon, polygons, city_key=city_key, category=parsed, fuzzy=True, minimum=4)
             if ranked:
                 best = ranked
             if len(best) >= 8:

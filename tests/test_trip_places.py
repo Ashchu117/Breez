@@ -81,3 +81,7 @@ class TripPlaceTests(TestCase):
         self.assertTrue(result.allow_fallback)
         with self.assertRaises(ValidationError):
             TripPlacesRequest(category="shop:video_games&include=airport", region={"lat": 28, "lon": -82})
+
+    def test_lakeland_mini_golf_indexes_the_verified_venue_category(self):
+        results = search_index(None, "mini golf", *LAKELAND, "Lakeland")
+        self.assertEqual(results[0].name, "Family Fun Center")
