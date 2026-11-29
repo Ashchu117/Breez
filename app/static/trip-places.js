@@ -7,6 +7,8 @@ const categoryNames = {
   restaurant: "Restaurants",
   cafe: "Cafés",
   cinema: "Movie theaters",
+  beach: "Beaches",
+  hotel: "Hotels",
   park: "Parks",
   hospital: "Hospitals",
   car_repair: "Auto repair shops",

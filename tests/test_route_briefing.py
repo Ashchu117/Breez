@@ -32,10 +32,10 @@ class RouteBriefingTests(TestCase):
                     self.assertNotIn("-80.09", prompt)
                     if candidate == "direct":
                         self.assertTrue(facts["overlapping_areas"])
-                        self.assertIsNone(facts["eta_minutes"])
+                        self.assertIsNone(facts["eta_display"])
                     else:
                         self.assertEqual(facts["direct_status"], "blocked")
-                        self.assertGreater(facts["eta_minutes"], 0)
+                        self.assertRegex(facts["eta_display"], r"^\d+ hr(?: \d+ min)?$")
 
     def test_missing_detour_never_calls_provider(self):
         request = self.request("detour", (28.61222, -80.80755), (28.3186, -80.6094))

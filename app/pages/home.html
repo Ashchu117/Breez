@@ -4,15 +4,15 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#111a17">
-  <meta name="description" content="Start a trip or delivery plan with Breez.">
+  <meta name="description" content="Simulate air taxi trips and drone food deliveries across Florida with Breez.">
   <title>Breez | What's the plan?</title>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@5.12.0/dist/maplibre-gl.css"
         integrity="sha384-mnM9NG1099tBMNxdDQNDKIxYcn/fmqQXFJvbT5l1MsrWvzfxBEffceBsw75/cW2R" crossorigin="anonymous">
   <link rel="icon" href="/static/breez-favicon.ico" type="image/x-icon">
-  <link rel="stylesheet" href="/static/breez.css?v=25">
+  <link rel="stylesheet" href="/static/breez.css?v=26">
   <script defer src="https://cdn.jsdelivr.net/npm/maplibre-gl@5.12.0/dist/maplibre-gl.js"
           integrity="sha384-7+0QVD3+GoeOjaW35yTmpj0FR1K45ugw4ZUY0qEFomHSmAude6e9nB6/Xy5aPnzQ" crossorigin="anonymous"></script>
-  <script type="module" src="/static/home.js?v=34"></script>
+  <script type="module" src="/static/home.js?v=35"></script>
 </head>
 <body>
   <header class="site-header">
@@ -22,6 +22,7 @@
   <main class="home">
     <section class="planner" aria-labelledby="plan-title">
       <h1 id="plan-title">What’s the <em>plan?</em></h1>
+      <p class="planner-description">Simulate air taxi trips and drone food deliveries across Florida.</p>
       <div class="choices">
         <button class="choice" type="button" data-plan="trip" aria-haspopup="dialog">
           <span class="choice-icon" aria-hidden="true">↗</span>
@@ -41,6 +42,53 @@
       </section>
       <noscript><p>Enable JavaScript to use the planner and the aircraft map.</p></noscript>
     </section>
+    <div class="map-panel">
+    <section class="traffic" aria-labelledby="traffic-title">
+      <div class="map" id="traffic-map" aria-label="Interactive air traffic map centered on Lakeland"></div>
+      <div class="traffic-info">
+        <h2 id="traffic-title"><span class="traffic-dot" aria-hidden="true"></span> <span id="traffic-area">Lakeland air traffic</span></h2>
+        <p id="traffic-status" role="status">Loading the map…</p>
+        <div class="traffic-actions">
+          <button class="recenter" id="recenter-map" type="button" hidden>Recenter map</button>
+          <button class="recenter" id="retry-traffic" type="button" hidden>Retry traffic</button>
+        </div>
+        <div class="map-controls-guide" id="map-controls-guide" hidden>
+          <section class="map-mouse-guide" aria-labelledby="map-mouse-guide-title">
+            <h3 id="map-mouse-guide-title">Mouse controls</h3>
+            <dl>
+              <dt>Scroll wheel</dt><dd>Zoom in or out</dd>
+              <dt>Left-click + drag</dt><dd>Pan</dd>
+              <dt>Right-click + drag</dt><dd>Rotate or tilt</dd>
+              <dt>Double-click</dt><dd>Zoom in</dd>
+            </dl>
+          </section>
+          <details class="map-touch-guide">
+            <summary>Touch controls</summary>
+            <dl>
+              <dt>Drag with one finger</dt><dd>Move the map</dd>
+              <dt>Pinch or spread</dt><dd>Zoom in or out</dd>
+              <dt>Twist with two fingers</dt><dd>Rotate</dd>
+            </dl>
+          </details>
+        </div>
+      </div>
+      <p class="attribution">
+        <a href="https://openfreemap.org/">OpenFreeMap</a> ·
+        <a href="https://openmaptiles.org/">© OpenMapTiles</a> ·
+        <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a> ·
+        <a href="https://www.adsb.lol/docs/open-data/api">Aircraft: adsb.lol</a>
+        (<a href="https://opendatacommons.org/licenses/odbl/1-0/">ODbL</a>)
+      </p>
+    </section>
+      <section class="route-legend" aria-labelledby="route-legend-title">
+        <h3 id="route-legend-title">Map key</h3>
+        <div class="route-legend-items">
+          <span><i id="route-line-key" aria-hidden="true"></i><span id="route-line-label">Candidate route</span></span>
+          <span id="route-zone-key" hidden><i class="route-zone-swatch" aria-hidden="true"></i>Published FAA area</span>
+          <span><i class="route-aircraft-swatch" aria-hidden="true"></i>Aircraft</span>
+        </div>
+      </section>
+    </div>
     <section class="route-summary" id="route-summary" aria-labelledby="route-title" tabindex="0" hidden>
       <div class="route-actions">
         <button class="text-button" id="back-to-order" type="button">← Back to order</button>
@@ -55,14 +103,6 @@
           <div><dt id="route-dropoff-time-label">Estimated drop-off</dt><dd id="route-dropoff-time"></dd></div>
         </dl>
         <p class="form-note" id="route-schedule-status" role="status"></p>
-      </section>
-      <section class="route-legend" aria-labelledby="route-legend-title">
-        <h3 id="route-legend-title">Map key</h3>
-        <div class="route-legend-items">
-          <span><i id="route-line-key" aria-hidden="true"></i><span id="route-line-label">Candidate route</span></span>
-          <span id="route-zone-key" hidden><i class="route-zone-swatch" aria-hidden="true"></i>Published FAA area</span>
-          <span><i class="route-aircraft-swatch" aria-hidden="true"></i>Aircraft</span>
-        </div>
       </section>
       <button class="save" id="find-detour" type="button" hidden>Find a detour</button>
       <label id="route-choice-label" hidden>Route to display
@@ -97,43 +137,6 @@
       <p class="form-note" id="route-finding" hidden></p>
       <p class="form-note" id="route-assumptions"></p>
       <p class="form-note route-source"><a href="https://udds-faa.opendata.arcgis.com/">FAA airspace snapshot</a><span id="route-source-date"></span>. Simulation only. Breez checks horizontal overlap with the listed FAA areas.</p>
-    </section>
-    <section class="traffic" aria-labelledby="traffic-title">
-      <div class="map" id="traffic-map" aria-label="Interactive air traffic map centered on Lakeland"></div>
-      <div class="traffic-info">
-        <h2 id="traffic-title"><span class="traffic-dot" aria-hidden="true"></span> <span id="traffic-area">Lakeland air traffic</span></h2>
-        <p id="traffic-status" role="status">Loading the map…</p>
-        <div class="traffic-actions">
-          <button class="recenter" id="recenter-map" type="button" hidden>Recenter map</button>
-          <button class="recenter" id="retry-traffic" type="button" hidden>Retry traffic</button>
-        </div>
-        <div class="map-controls-guide" id="map-controls-guide" hidden>
-          <section class="map-mouse-guide" aria-labelledby="map-mouse-guide-title">
-            <h3 id="map-mouse-guide-title">Mouse controls</h3>
-            <dl>
-              <dt>Scroll wheel</dt><dd>Zoom in or out</dd>
-              <dt>Left-click + drag</dt><dd>Pan</dd>
-              <dt>Right-click + drag</dt><dd>Rotate or tilt</dd>
-              <dt>Double-click</dt><dd>Zoom in</dd>
-            </dl>
-          </section>
-          <section class="map-touch-guide" aria-labelledby="map-touch-guide-title">
-            <h3 id="map-touch-guide-title">Touch controls</h3>
-            <dl>
-              <dt>Drag with one finger</dt><dd>Move the map</dd>
-              <dt>Pinch or spread</dt><dd>Zoom in or out</dd>
-              <dt>Twist with two fingers</dt><dd>Rotate</dd>
-            </dl>
-          </section>
-        </div>
-      </div>
-      <p class="attribution">
-        <a href="https://openfreemap.org/">OpenFreeMap</a> ·
-        <a href="https://openmaptiles.org/">© OpenMapTiles</a> ·
-        <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a> ·
-        <a href="https://www.adsb.lol/docs/open-data/api">Aircraft: adsb.lol</a>
-        (<a href="https://opendatacommons.org/licenses/odbl/1-0/">ODbL</a>)
-      </p>
     </section>
   </main>
   <dialog id="planning-mode-dialog" aria-labelledby="planning-mode-title">

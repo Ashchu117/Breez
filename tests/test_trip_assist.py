@@ -56,3 +56,18 @@ class TripAssistTests(TestCase):
 
         self.assertEqual(intent.schedule.model_dump(), schedule)
         self.assertIn(b"2026-11-28T14:00", model.call_args.args[0])
+
+    def test_property_search_offers_mapped_places_in_same_city(self):
+        result = TripAssistResult(destination=None, category=None, city="Delray",
+                                  follow_up=None, reply_options=[], schedule=None)
+        with patch("app.concierge.request_model", return_value=result) as model:
+            request = TripAssistRequest(message="Find beachfront properties for sale in Delray")
+            intent = trip_assist(request, Response())
+            self.assertIn("property listings", intent.follow_up)
+            self.assertEqual(intent.reply_options, ["Find a hotel", "Find a public beach"])
+            request = TripAssistRequest(message="Find a public beach", previous=intent)
+            destination = trip_assist(request, Response())
+            self.assertEqual(model.call_count, 1)
+        self.assertIsNone(destination.follow_up)
+        self.assertEqual(destination.city, "Delray Beach")
+        self.assertEqual(destination.category, "natural:beach")

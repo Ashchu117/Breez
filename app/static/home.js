@@ -3,8 +3,8 @@ import { floridaPoly, isInFlorida } from "./geography.js?v=1";
 import { startMap } from "./traffic.js?v=9";
 import { createFoodOrder, readFoodMission } from "./food-order.js?v=9";
 import { simulateMission } from "./simulation.js?v=3";
-import { findTripPlaces, tripCategoryName } from "./trip-places.js?v=5";
-import { formatLocalInput, parseLocalInput, normalizeSchedule, estimateTripTimes } from "./trip-schedule.js?v=1";
+import { findTripPlaces, tripCategoryName } from "./trip-places.js?v=6";
+import { formatLocalInput, parseLocalInput, normalizeSchedule, estimateTripTimes, formatFlightDuration } from "./trip-schedule.js?v=2";
 
 const planTypes = {
   trip: { title: "Plan a trip", label: "Where do you want to go?", placeholder: "Enter a destination", summary: "Trip draft" },
@@ -456,7 +456,8 @@ async function submitTripAssist(message) {
     tripSearchPanel.hidden = places.length === 0;
     tripAssistStatus.textContent = places.length
       ? "Choose a destination below." + (destination === "IMAX" ? " Check showtimes with the theater." : "")
-      : "I didn’t find a mapped match for " + target + ". Try another place or switch to manual search.";
+      : "I didn’t find a mapped match for " + target
+        + ". Try a specific place name, a nearby city, or manual search.";
     (document.querySelector("#destination-results li") || tripSearchAgain).focus();
   } catch {
     if (!controller.signal.aborted) tripAssistStatus.textContent = "AI trip planning is unavailable. Try again or switch to manual search.";
@@ -585,7 +586,10 @@ function showRoute(mission, result, { detour, notice = "" } = {}) {
   if (detour) selectDetour(detour);
   else renderRoute(mission, result);
   routeSummary.scrollTop = 0;
-  document.querySelector("#route-title").focus();
+  if (window.matchMedia("(max-width: 760px)").matches) {
+    document.querySelector("#traffic-map canvas")?.focus({ preventScroll: true });
+    window.scrollTo({ top: 0, behavior: "instant" });
+  } else document.querySelector("#route-title").focus();
 }
 
 function renderRoute(mission, result) {
@@ -607,7 +611,7 @@ function renderRoute(mission, result) {
   document.querySelector("#route-distance").textContent = routeFormat.format(result.distance_miles) + " mi";
   document.querySelector("#route-eta-row").hidden = result.eta_minutes === null;
   document.querySelector("#route-eta").textContent = result.eta_minutes === null
-    ? "" : routeFormat.format(result.eta_minutes) + " min";
+    ? "" : formatFlightDuration(result.eta_minutes);
   document.querySelector("#route-assumptions").textContent = result.eta_minutes === null
     ? "Flight time is unavailable for this blocked candidate."
     : "Assumes " + routeFormat.format(result.assumed_speed_mph) + " mph. Excludes takeoff and landing." + (trip ? "" : " Loading time is excluded.");
@@ -751,7 +755,7 @@ briefingButton.addEventListener("click", async () => {
 
 function selectDetour(result) {
   alternateRoute = result;
-  routeChoice.options[1].textContent = "Shortest detour found · " + routeFormat.format(result.eta_minutes) + " min";
+  routeChoice.options[1].textContent = "Shortest detour found · " + formatFlightDuration(result.eta_minutes);
   routeChoiceLabel.hidden = false;
   routeChoice.value = "detour";
   findDetour.hidden = true;

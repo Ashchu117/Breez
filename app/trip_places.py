@@ -21,6 +21,20 @@ LEGACY_TAGS = {"supermarket": "shop", "pharmacy": "amenity", "restaurant": "amen
         "cafe": "amenity", "park": "leisure", "hospital": "amenity", "car_repair": "shop"}
 LIMIT_BYTES = 512 * 1024
 slots = BoundedSemaphore(2)
+# The city lists this oceanfront park as a public beach. Photon indexes it as a park.
+# https://www.delraybeachfl.gov/government/city-departments/parks-and-recreation/frequently-asked-questions
+DELRAY_BEACH_ACCESS = Place(
+    name="Atlantic Dunes Park",
+    address="1605 S. Ocean Blvd, Delray Beach, Florida",
+    lat=26.4419991,
+    lon=-80.0613911,
+)
+
+
+def normalize_city(city):
+    if city and city.casefold() == "delray":
+        return "Delray Beach"
+    return re.sub(r"^ft\.?\s+", "Fort ", city, flags=re.IGNORECASE) if city else city
 
 
 class TripPlacesRequest(Contract):
@@ -101,6 +115,8 @@ def mapped_places(category, city, lat, lon, cache_window, keyword=None):
                                 for outer, *holes in polygons):
             continue
         places.append(place)
+    if category == "natural:beach" and city and city.casefold() == "delray beach" and not keyword:
+        places.append(DELRAY_BEACH_ACCESS)
     return places
 
 
@@ -115,8 +131,7 @@ def trip_places(payload: TripPlacesRequest, response: Response) -> list[Place]:
     city = payload.city
     if city and (len(city) > 80 or not re.fullmatch(r"[\w .'-]+", city)):
         raise HTTPException(422, "Use a Florida city name.")
-    if city:
-        city = re.sub(r"^ft\.?\s+", "Fort ", city, flags=re.IGNORECASE)
+    city = normalize_city(city)
     lat = round(payload.region.lat * 2) / 2
     lon = round(payload.region.lon * 2) / 2
     if not (24 <= lat <= 31.5 and -88 <= lon <= -79.5):

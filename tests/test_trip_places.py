@@ -46,3 +46,16 @@ class TripCategoryTests(TestCase):
         self.assertEqual(query["q"], ["IMAX"])
         self.assertEqual(query["include"], ["osm.amenity.cinema"])
         self.assertEqual([place.name for place in results], ["Autonation IMAX"])
+
+    def test_delray_beach_search_includes_public_beach_access(self):
+        polygon = [[[-80.1, 26.4], [-80.05, 26.4], [-80.05, 26.5], [-80.1, 26.5], [-80.1, 26.4]]]
+        with (
+            patch("app.trip_places.city_polygons", return_value=[polygon]) as cities,
+            patch("app.trip_places.read_json", return_value={"features": []}),
+        ):
+            results = trip_places(
+                TripPlacesRequest(category="natural:beach", city="Delray", region={"lat": 26.5, "lon": -80}),
+                Response(),
+            )
+            self.assertEqual(cities.call_args.args[0], "Delray Beach")
+        self.assertEqual([place.name for place in results], ["Atlantic Dunes Park"])

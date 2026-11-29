@@ -3,6 +3,7 @@ import os
 import re
 import sqlite3
 from contextlib import closing
+from math import ceil
 from pathlib import Path
 from threading import BoundedSemaphore
 from urllib.error import HTTPError
@@ -13,6 +14,7 @@ from pydantic import ValidationError
 
 from app.mission_contracts import BriefingRequest, ConciergeRequest, ExtractedMission, RouteBriefing, TripAssistRequest, TripAssistResult, TripIntent
 from app.route_simulation import alternative_route, simulate_route
+from app.trip_places import normalize_city
 
 
 router = APIRouter(prefix="/api")
@@ -35,6 +37,12 @@ TRIP_SYSTEM = (
     "Help the user choose a Florida destination. Use the previous intent to interpret a follow-up. "
     "For an explicitly named business, landmark, address, or city, set destination to concise searchable text. "
     "For a type of place, choose the best established OpenStreetMap tag as key:value. "
+    "For a public beach in Delray, use natural:beach, city Delray Beach, and destination null. "
+    "Do not treat the city name Delray Beach as a named destination when the user asks for a beach there. "
+    "Breez cannot search real estate listings. For a request to buy, rent, or browse homes or property, "
+    "say so in follow_up, preserve an explicitly requested city, and offer 'Find a hotel' and "
+    "'Find a public beach' as reply_options. Set category and destination to null. "
+    "If the user selects one of these options, use tourism:hotel or natural:beach respectively. "
     "Put tags only in category. Choose a precise OpenStreetMap tag. "
     "Examples: grocery stores use shop:supermarket, mechanics use shop:car_repair, a game store "
     "normally uses shop:video_games, a tabletop game store uses shop:games, and bookstores use shop:books. "
@@ -73,11 +81,21 @@ TRIP_SYSTEM = (
 TRIP_SEARCH_CONFIRMATION = re.compile(
     r"(?:yes|sure|okay|ok|please|go ahead|(?:yes )?(?:search(?: for me)?|help me find one))(?: please)?"
 )
+REAL_ESTATE = re.compile(
+    r"\b(?:real estate listings?|(?:beachfront|waterfront) (?:homes|properties|condos)"
+    r"|(?:homes?|houses?|propert(?:y|ies)|condos?|apartments?) (?:for sale|for rent)"
+    r"|(?:buy|purchase|rent)\b.{0,80}\b(?:homes?|houses?|propert(?:y|ies)|condos?|apartments?))\b",
+    re.IGNORECASE,
+)
+PROPERTY_SEARCH_NOTE = "Breez can’t search property listings. Would you like to find a hotel or a public beach instead?"
+PROPERTY_ALTERNATIVES = {"Find a hotel": "tourism:hotel", "Find a public beach": "natural:beach"}
+
 BRIEFING_SYSTEM = (
     "Explain Breez's computed route result to a human reviewer in two or three plain sentences. "
     "Use only the supplied facts. For a blocked route, explain that the route crosses listed FAA "
     "areas and give one or two supplied examples. A blocked route has no ETA. For a detour, "
     "explain that it avoids the listed boundaries and mention the estimated time if given. "
+    "Use the supplied eta_display wording verbatim for duration, including hours when present. "
     "For any route without overlap, specify that this is a horizontal check against a snapshot. "
     "Never imply the route is safe, cleared, or approved for flight, or make the review decision. "
     "Describe only the computed checks. The interface separately lists what Breez did not check. "
@@ -171,6 +189,10 @@ def concierge(payload: ConciergeRequest, response: Response) -> ExtractedMission
 def trip_assist(payload: TripAssistRequest, response: Response) -> TripIntent:
     response.headers["Cache-Control"] = "no-store"
     previous = payload.previous
+    if previous and previous.follow_up == PROPERTY_SEARCH_NOTE and payload.message in PROPERTY_ALTERNATIVES:
+        return previous.model_copy(update={
+            "category": PROPERTY_ALTERNATIVES[payload.message], "follow_up": None, "reply_options": [],
+        })
     reply = " ".join(re.sub(r"[,!.?]", " ", payload.message.casefold()).split())
     if (previous and not previous.follow_up and previous.category
             and TRIP_SEARCH_CONFIRMATION.fullmatch(reply)):
@@ -178,6 +200,16 @@ def trip_assist(payload: TripAssistRequest, response: Response) -> TripIntent:
     body = provider_body(payload.model_dump_json(), TripAssistResult, TRIP_SYSTEM, "breez_trip_intent")
     result = request_model(body, TripAssistResult, "AI trip planning", "You can still search for a destination.",
                            max_request_bytes=5000)
+    result.city = normalize_city(result.city)
+    if REAL_ESTATE.search(payload.message):
+        return result.model_copy(update={
+            "destination": None, "category": None, "follow_up": PROPERTY_SEARCH_NOTE,
+            "reply_options": list(PROPERTY_ALTERNATIVES),
+        })
+    if result.city == "Delray Beach" and result.category == "natural:beach" and result.destination in (
+        "beach", "public beach", "Delray", "Delray Beach"
+    ):
+        result.destination = None
     # Keep a clear IMAX request local even if the model asks for a city.
     if re.fullmatch(
         r"imax(?: (?:movie )?theat(?:er|re)s?)?(?: at \d{1,2}(?::\d{2})?\s*[ap]m)?",
@@ -209,11 +241,16 @@ def route_briefing(payload: BriefingRequest, response: Response) -> RouteBriefin
         raise HTTPException(409, "There is no detour to explain for this route.")
 
     hit_ids = {finding.zone_id for finding in result.findings}
+    eta_display = None
+    if result.eta_minutes is not None:
+        hours, minutes = divmod(ceil(result.eta_minutes), 60)
+        parts = ([f"{hours} hr"] if hours else []) + ([f"{minutes} min"] if minutes or not hours else [])
+        eta_display = " ".join(parts)
     facts = {
         "candidate": payload.candidate,
         "status": result.status,
         "distance_miles": round(result.distance_miles, 1),
-        "eta_minutes": round(result.eta_minutes, 1) if result.eta_minutes is not None else None,
+        "eta_display": eta_display,
         "assumed_speed_mph": result.assumed_speed_mph,
         "overlapping_areas": [area.name for area in result.restrictions if area.id in hit_ids][:12],
     }

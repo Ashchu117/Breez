@@ -17,6 +17,13 @@ export function normalizeSchedule(schedule) {
   return { kind: schedule.kind, timestamp: schedule.timestamp };
 }
 
+export function formatFlightDuration(minutes) {
+  const total = Math.ceil(minutes);
+  const hours = Math.floor(total / 60);
+  const remainder = total % 60;
+  return [hours ? hours + " hr" : "", remainder || !hours ? remainder + " min" : ""].filter(Boolean).join(" ");
+}
+
 export function estimateTripTimes(schedule, etaMinutes, previewedAt) {
   const duration = etaMinutes === null ? null : Math.ceil(etaMinutes) * 60_000;
   if (schedule?.kind === "dropoff") {
