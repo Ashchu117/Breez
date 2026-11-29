@@ -1,9 +1,9 @@
-import { createPlaceSearch, isPlace, searchPlaces } from "./places.js?v=10";
+import { createPlaceSearch, isPlace, searchPlaces } from "./places.js?v=12";
 import { floridaPoly, isInFlorida } from "./geography.js?v=1";
 import { startMap } from "./traffic.js?v=10";
 import { createFoodOrder, readFoodMission } from "./food-order.js?v=9";
 import { simulateMission } from "./simulation.js?v=3";
-import { findTripPlaces, tripCategoryName } from "./trip-places.js?v=6";
+import { findTripPlaces, tripCategoryName } from "./trip-places.js?v=7";
 import { formatLocalInput, parseLocalInput, normalizeSchedule, estimateTripTimes, formatFlightDuration } from "./trip-schedule.js?v=2";
 
 const planTypes = {
@@ -439,8 +439,12 @@ async function submitTripAssist(message) {
     const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(21000)]);
     let places;
     try {
-      places = category ? await findTripPlaces(category, city, destination, startingPoint, signal) :
-        (await searchPlaces(destination, signal, startingPoint)).places.filter(place => place.kind !== "completion");
+      if (category || !/^\d/.test(destination)) {
+        places = await findTripPlaces(category, city, destination, startingPoint, signal);
+      }
+      if (!category && !places?.length) {
+        places = (await searchPlaces(destination, signal, startingPoint)).places.filter(place => place.kind !== "completion");
+      }
     } catch {
       if (!controller.signal.aborted) {
         tripSearchAgain.hidden = false;
@@ -455,7 +459,8 @@ async function submitTripAssist(message) {
     tripSearch.setSuggestions(places);
     tripSearchPanel.hidden = places.length === 0;
     tripAssistStatus.textContent = places.length
-      ? "Choose a destination below." + (destination === "IMAX" ? " Check showtimes with the theater." : "")
+      ? (category ? "Closest matches found. Choose a destination below." : "Choose a destination below.")
+        + (destination === "IMAX" ? " Check showtimes with the theater." : "")
       : "I didn’t find a mapped match for " + target
         + ". Try a specific place name, a nearby city, or manual search.";
     (document.querySelector("#destination-results li") || tripSearchAgain).focus();
@@ -621,7 +626,7 @@ function renderRoute(mission, result) {
     .map((zone) => zone.name + ([zone.lower, zone.upper].some(Boolean) ? " (" + [zone.lower, zone.upper].filter(Boolean).join("–") + ")" : ""));
   const snapshot = new Date(result.airspace_retrieved_at);
   document.querySelector("#route-source-date").textContent = Number.isNaN(snapshot.getTime()) ? "" :
-    " · Retrieved " + new Intl.DateTimeFormat(undefined, {dateStyle: "medium", timeZone: "UTC"}).format(snapshot);
+    " · Retrieved " + new Intl.DateTimeFormat(undefined, {dateStyle: "medium", timeZone: "UTC"}).format(snapshot) + " UTC";
   finding.hidden = !zoneNames.length;
   finding.textContent = zoneNames.length ? "The dashed segment crosses published airspace for " + zoneNames.join(", ") + "." : "";
   document.querySelector("#route-line-label").textContent = blocked ? "Segment for review" :

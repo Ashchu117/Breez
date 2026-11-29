@@ -5,6 +5,7 @@ import gzip
 import json
 from datetime import datetime, timezone
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 from urllib.request import Request, urlopen
 
 
@@ -97,7 +98,14 @@ def main():
     TARGET.parent.mkdir(parents=True, exist_ok=True)
     contents = {"retrieved_at": datetime.now(timezone.utc).replace(microsecond=0).isoformat(), "areas": areas}
     raw = (json.dumps(contents, ensure_ascii=False, separators=(",", ":")) + "\n").encode("utf-8")
-    TARGET.write_bytes(gzip.compress(raw, mtime=0))
+    # Keep the last valid snapshot readable if the write is interrupted.
+    with NamedTemporaryFile(dir=TARGET.parent, delete=False) as temporary:
+        temp_path = Path(temporary.name)
+        temporary.write(gzip.compress(raw, mtime=0))
+    try:
+        temp_path.replace(TARGET)
+    finally:
+        temp_path.unlink(missing_ok=True)
 
 
 if __name__ == "__main__":

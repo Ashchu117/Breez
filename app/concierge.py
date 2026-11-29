@@ -36,16 +36,18 @@ SYSTEM = (
 TRIP_SYSTEM = (
     "Help the user choose a Florida destination. Use the previous intent to interpret a follow-up. "
     "For an explicitly named business, landmark, address, or city, set destination to concise searchable text. "
-    "For a type of place, choose the best established OpenStreetMap tag as key:value. "
+    "For a type of place, use a precise snake_case category from the Overture Places taxonomy "
+    "when known. For example: grocery_store, automotive_repair, movie_theater, video_game_store, "
+    "bookstore, art_museum, hotel, pharmacy. Preserve a subtype when the user requests it. "
     "For a public beach in Delray, use natural:beach, city Delray Beach, and destination null. "
     "Do not treat the city name Delray Beach as a named destination when the user asks for a beach there. "
     "Breez cannot search real estate listings. For a request to buy, rent, or browse homes or property, "
     "say so in follow_up, preserve an explicitly requested city, and offer 'Find a hotel' and "
     "'Find a public beach' as reply_options. Set category and destination to null. "
     "If the user selects one of these options, use tourism:hotel or natural:beach respectively. "
-    "Put tags only in category. Choose a precise OpenStreetMap tag. "
-    "Examples: grocery stores use shop:supermarket, mechanics use shop:car_repair, a game store "
-    "normally uses shop:video_games, a tabletop game store uses shop:games, and bookstores use shop:books. "
+    "Put category labels only in category. A game store usually means video_game_store. "
+    "For a tabletop game store use games. Use destination only for literal name words or brands, "
+    "not features such as open now; Breez cannot verify those. "
     "For a clear category search set follow_up to null unless scheduling needs clarification. "
     "Set destination to a requested venue-name keyword "
     "that must match, if any. For example, 'IMAX theater at 5pm' uses category amenity:cinema, "
@@ -201,6 +203,8 @@ def trip_assist(payload: TripAssistRequest, response: Response) -> TripIntent:
     result = request_model(body, TripAssistResult, "AI trip planning", "You can still search for a destination.",
                            max_request_bytes=9000)
     result.city = normalize_city(result.city)
+    if re.search(r"\b(?:closest to me|near me|near my (?:current )?location)\b", reply):
+        result.city = None
     if REAL_ESTATE.search(payload.message):
         return result.model_copy(update={
             "destination": None, "category": None, "follow_up": PROPERTY_SEARCH_NOTE,

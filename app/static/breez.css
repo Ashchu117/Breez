@@ -189,7 +189,7 @@ a { color: inherit; }
   mask-image: linear-gradient(to right, transparent 3%, #000 18%, #000 91%, transparent);
 }
 
-.traffic-info, .attribution {
+.traffic-info {
   position: absolute;
   z-index: 2;
   right: 1.2rem;
@@ -238,8 +238,20 @@ a { color: inherit; }
 .aircraft[data-delayed] { opacity: 0.5; }
 .recenter { margin-top: 0.5rem; padding: 0.25rem 0; border: 0; background: transparent; color: var(--accent); font-size: 0.78rem; }
 .recenter:hover { text-decoration: underline; }
-.attribution { bottom: 0.85rem; margin: 0; max-width: calc(100% - 2.4rem); color: #c2d1c7; font-size: 0.72rem; line-height: 1.6; }
-.map .maplibregl-ctrl-bottom-right { bottom: 3.4rem; right: 0.6rem; z-index: 2; }
+.attribution {
+  position: absolute;
+  z-index: 2;
+  right: 0.65rem;
+  bottom: 0.5rem;
+  max-width: calc(100% - 1.3rem);
+  margin: 0;
+  color: #e7efe9;
+  font-size: 0.65rem;
+  line-height: 1.45;
+  text-align: right;
+  text-shadow: 0 1px 2px #000, 0 0 3px #000;
+}
+.map .maplibregl-ctrl-bottom-right { bottom: 2.1rem; right: 0.6rem; z-index: 2; }
 
 .map .maplibregl-ctrl-group { background: #182722; border: 1px solid #42544a; }
 .map .maplibregl-ctrl-group button + button { border-top-color: #42544a; }
@@ -442,7 +454,7 @@ dialog input { display: block; width: 100%; margin-top: 0.5rem; padding: 0.7rem;
   .map-controls-guide { margin-top: 0.3rem; padding-top: 0.3rem; }
   .recenter { margin-top: 0.25rem; }
   .attribution { bottom: 0.55rem; right: 0.55rem; max-width: calc(100% - 1.1rem); }
-  .map .maplibregl-ctrl-bottom-right { bottom: 4.25rem; right: 0.25rem; }
+  .map .maplibregl-ctrl-bottom-right { bottom: 3.1rem; right: 0.25rem; }
 }
 
 .home[data-route-view] {

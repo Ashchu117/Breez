@@ -19,6 +19,11 @@ export function normalized(value) {
   return value.normalize("NFD").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
 }
 
+export function bundledPlaceMatches(query) {
+  const key = normalized(query);
+  return key ? localPlaces.filter(place => normalized(place.name).includes(key)) : [];
+}
+
 export function isPlace(place) {
   return typeof place?.name === "string" && place.name.length > 0
     && typeof place.address === "string"

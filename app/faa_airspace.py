@@ -2,7 +2,7 @@
 
 import gzip
 import json
-from functools import cache
+from functools import lru_cache
 from pathlib import Path
 
 from app.florida import inside_ring
@@ -24,8 +24,12 @@ def overlaps(first, second):
     )
 
 
-@cache
 def load_airspace():
+    return read_airspace(SNAPSHOT.stat().st_mtime_ns)
+
+
+@lru_cache(maxsize=1)
+def read_airspace(_snapshot_version):
     with gzip.open(SNAPSHOT, "rt", encoding="utf-8") as source:
         content = json.load(source)
     areas = []

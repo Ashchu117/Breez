@@ -26,4 +26,4 @@ Breez checks horizontal overlap with a dated FAA snapshot. Estimated travel time
 - [FAA National Security UAS Flight Restrictions](https://udds-faa.opendata.arcgis.com/datasets/0270b9d8a5d34217856cc03aaf833309_0)
 - [FAA Special Use Airspace](https://adds-faa.opendata.arcgis.com/datasets/dd0d1b726e504137ab3c41b21835d05b_0)
 
-To refresh the bundled FAA snapshot, run `python scripts/update_faa_airspace.py` from the repo root and restart the app.
+The repository refreshes the bundled FAA snapshot weekly. To refresh it manually, run `python scripts/update_faa_airspace.py` from the repo root. Breez reloads the snapshot when the file changes.
