@@ -22,7 +22,7 @@ class TripAssistTests(TestCase):
 
     def test_tag_in_destination_uses_category_search(self):
         result = TripAssistResult(destination="amenity:stripclub", category=None, city="Orlando",
-                                  follow_up=None, reply_options=[])
+                                  follow_up=None, reply_options=[], schedule=None)
         with patch("app.concierge.request_model", return_value=result):
             intent = trip_assist(TripAssistRequest(message="Find that category in Orlando"), Response())
         self.assertEqual(intent.category, "amenity:stripclub")
@@ -38,10 +38,21 @@ class TripAssistTests(TestCase):
 
     def test_imax_query_searches_nearby_even_if_model_asks_for_city(self):
         result = TripAssistResult(destination=None, category="amenity:cinema", city=None,
-                                  follow_up="Which Florida city should I search in?", reply_options=[])
+                                  follow_up="Which Florida city should I search in?", reply_options=[], schedule=None)
         with patch("app.concierge.request_model", return_value=result):
             intent = trip_assist(TripAssistRequest(message="imax theater at 5pm"), Response())
         self.assertEqual(intent.destination, "IMAX")
         self.assertEqual(intent.category, "amenity:cinema")
         self.assertIsNone(intent.city)
         self.assertIsNone(intent.follow_up)
+
+    def test_trip_keeps_schedule_for_imax(self):
+        schedule = {"kind": "dropoff", "local_time": "2026-11-28T17:00"}
+        result = TripAssistResult(destination=None, category="amenity:cinema", city=None,
+                                  follow_up=None, reply_options=[], schedule=schedule)
+        request = TripAssistRequest(message="imax theater at 5pm", local_now="2026-11-28T14:00")
+        with patch("app.concierge.request_model", return_value=result) as model:
+            intent = trip_assist(request, Response())
+
+        self.assertEqual(intent.schedule.model_dump(), schedule)
+        self.assertIn(b"2026-11-28T14:00", model.call_args.args[0])

@@ -482,6 +482,12 @@ dialog input { display: block; width: 100%; margin-top: 0.5rem; padding: 0.7rem;
 .trip-assist-choices button { min-height: 2.4rem; }
 #switch-trip-mode { margin-top: 0.65rem; }
 #destination-results [tabindex="0"]:focus-visible { outline-offset: -3px; background: #283b31; }
+.trip-schedule { min-width: 0; margin: 0.8rem 0; padding: 0.65rem 0.8rem; border: 1px solid var(--border); border-radius: 0.55rem; }
+.trip-schedule legend { font-weight: 650; }
+.trip-schedule select { display: block; margin: 0.3rem 0 0; background: var(--ink); color: inherit; padding: 0.45rem; border: 1px solid #5a6d61; border-radius: 0.4rem; }
+#trip-schedule-fields { margin-top: 0.7rem; }
+#trip-time-zone, #route-schedule-status { margin-bottom: 0; }
+#route-schedule-status:empty { display: none; }
 .cart-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; }
 .cart-actions .save { margin-top: 0; }
 @media (min-width: 761px) {

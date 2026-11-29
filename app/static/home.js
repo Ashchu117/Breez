@@ -4,6 +4,7 @@ import { startMap } from "./traffic.js?v=9";
 import { createFoodOrder, readFoodMission } from "./food-order.js?v=9";
 import { simulateMission } from "./simulation.js?v=3";
 import { findTripPlaces, tripCategoryName } from "./trip-places.js?v=5";
+import { formatLocalInput, parseLocalInput, normalizeSchedule, estimateTripTimes } from "./trip-schedule.js?v=1";
 
 const planTypes = {
   trip: { title: "Plan a trip", label: "Where do you want to go?", placeholder: "Enter a destination", summary: "Trip draft" },
@@ -15,6 +16,13 @@ const dialog = document.querySelector("#plan-dialog");
 const planInput = document.querySelector("#plan-detail");
 const simulateTrip = document.querySelector("#simulate-trip");
 const tripProgress = document.querySelector("#trip-simulation-progress");
+const scheduleKind = document.querySelector("#trip-schedule-kind");
+const scheduleTime = document.querySelector("#trip-schedule-time");
+const scheduleFields = document.querySelector("#trip-schedule-fields");
+const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+const scheduledTimeFormat = new Intl.DateTimeFormat(undefined, {
+  month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit", timeZoneName: "short",
+});
 let tripRequest;
 let tripAssistRequest;
 let tripIntent;
@@ -80,7 +88,8 @@ function loadDrafts() {
           preview = { candidate: route.candidate, origin };
         }
       }
-      return [[id, { type, detail, place, mission, preview }]];
+      const schedule = type === "trip" ? normalizeSchedule(value?.schedule) : null;
+      return [[id, { type, detail, place, mission, preview, schedule }]];
     }));
   } catch {
     return new Map();
@@ -112,7 +121,7 @@ function sameLocation(first, second) {
   return first && second && first.lat === second.lat && first.lon === second.lon;
 }
 
-function openPlan(type, place, useAI = false) {
+function openPlan(type, place, useAI = false, schedule) {
   if (type === "delivery") {
     foodOrder.open(startingPoint, drafts.get(activeDraftId)?.mission, useAI);
     return;
@@ -126,6 +135,7 @@ function openPlan(type, place, useAI = false) {
   selectedDestination = place ?? draft?.place ?? null;
   planInput.value = place?.name ?? draft?.detail ?? "";
   planInput.setCustomValidity("");
+  setTripSchedule(schedule === undefined ? draft?.schedule : schedule);
   setTripMode(useAI);
   document.querySelector("#distance-note").textContent = startingPoint
     ? "Distances are straight-line estimates." : "Set a starting point to see distances.";
@@ -268,6 +278,39 @@ dialog.addEventListener("close", () => {
   resetTripSimulation();
 });
 
+function updateScheduleFields() {
+  scheduleFields.hidden = !scheduleKind.value;
+  scheduleTime.disabled = scheduleFields.hidden;
+  scheduleTime.required = !scheduleFields.hidden;
+  scheduleTime.setCustomValidity("");
+  document.querySelector("#trip-schedule-label").textContent = scheduleKind.value === "dropoff"
+    ? "Drop-off date and time" : "Pickup date and time";
+}
+
+function setTripSchedule(schedule) {
+  scheduleKind.value = schedule?.kind ?? "";
+  scheduleTime.value = schedule ? formatLocalInput(schedule.timestamp) : "";
+  updateScheduleFields();
+}
+
+function readTripSchedule() {
+  if (!scheduleKind.value) return null;
+  const timestamp = parseLocalInput(scheduleTime.value);
+  const valid = timestamp !== null && timestamp > Date.now();
+  scheduleTime.setCustomValidity(valid ? "" : "Choose a future date and time for your trip.");
+  return valid ? { kind: scheduleKind.value, timestamp } : undefined;
+}
+
+document.querySelector("#trip-time-zone").textContent = "Times are in your device time zone (" + timeZone + ").";
+scheduleKind.addEventListener("change", () => {
+  updateScheduleFields();
+  resetTripSimulation();
+});
+scheduleTime.addEventListener("input", () => {
+  scheduleTime.setCustomValidity("");
+  resetTripSimulation();
+});
+
 function resetTripSimulation() {
   tripRequest?.abort();
   tripRequest = undefined;
@@ -280,7 +323,15 @@ function resetTripSimulation() {
 
 simulateTrip.addEventListener("click", async () => {
   if (simulateTrip.disabled || !startingPoint || !selectedDestination) return;
-  const mission = { mode: "trip", origin: startingPoint, destination: selectedDestination, useAI: !tripAssistant.hidden };
+  const schedule = readTripSchedule();
+  if (schedule === undefined) {
+    scheduleTime.reportValidity();
+    return;
+  }
+  const mission = {
+    mode: "trip", origin: startingPoint, destination: selectedDestination,
+    useAI: !tripAssistant.hidden, schedule,
+  };
   const controller = new AbortController();
   tripRequest = controller;
   simulateTrip.disabled = true;
@@ -351,13 +402,18 @@ async function submitTripAssist(message) {
     const response = await fetch("/api/trip-assist", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ message, previous: tripIntent }),
+      body: JSON.stringify({ message, previous: tripIntent, local_now: formatLocalInput(Date.now()) }),
       signal: AbortSignal.any([controller.signal, AbortSignal.timeout(22000)]),
     });
     if (!response.ok) throw new Error("AI trip planning unavailable");
     const intent = await response.json();
     if (controller.signal.aborted || !dialog.open) return;
     tripIntent = intent;
+    const requestedSchedule = normalizeSchedule({
+      kind: intent.schedule?.kind, timestamp: parseLocalInput(intent.schedule?.local_time),
+    });
+    if (requestedSchedule) setTripSchedule(requestedSchedule);
+    else if (/\b(?:as soon as possible|asap|right now)\b/i.test(message)) setTripSchedule(null);
     selectedDestination = null;
     planInput.value = "";
     tripSearch.reset();
@@ -429,7 +485,12 @@ document.querySelector("#plan-form").addEventListener("submit", (event) => {
   const preview = sameLocation(previous?.place, selectedDestination) &&
     (sameLocation(previous.preview?.origin, startingPoint) || startingPoint?.kind === "device" && previous.preview?.origin === null)
     ? previous.preview : null;
-  const draft = { detail, place: selectedDestination, preview };
+  const schedule = readTripSchedule();
+  if (schedule === undefined) {
+    scheduleTime.reportValidity();
+    return;
+  }
+  const draft = { detail, place: selectedDestination, preview, schedule };
   saveDraft(selectedPlan, draft);
   dialog.close();
   planButton(selectedPlan).focus();
@@ -465,6 +526,7 @@ const briefings = new Map();
 let selectedRoute;
 let briefingRequest;
 let routeMission;
+let routePreviewedAt;
 let directRoute;
 let alternateRoute;
 let detourRequest;
@@ -481,7 +543,7 @@ async function restoreRouteDraft(type, draft, point) {
   draftRequest = controller;
   draftStatus.textContent = "Checking your saved route…";
   const mission = type === "trip"
-    ? { mode: "trip", origin: point, destination: draft.place }
+    ? { mode: "trip", origin: point, destination: draft.place, schedule: draft.schedule }
     : { ...draft.mission, destination: point };
   try {
     const result = await simulateMission(mission, controller.signal);
@@ -509,6 +571,7 @@ function showRoute(mission, result, { detour, notice = "" } = {}) {
   detourRequest?.abort();
   detourRequest = undefined;
   routeMission = mission;
+  routePreviewedAt = Date.now();
   reviews.clear();
   briefings.clear();
   directRoute = result;
@@ -548,6 +611,7 @@ function renderRoute(mission, result) {
   document.querySelector("#route-assumptions").textContent = result.eta_minutes === null
     ? "Flight time is unavailable for this blocked candidate."
     : "Assumes " + routeFormat.format(result.assumed_speed_mph) + " mph. Excludes takeoff and landing." + (trip ? "" : " Loading time is excluded.");
+  renderTripSchedule(mission, result);
   const finding = document.querySelector("#route-finding");
   const zoneNames = result.restrictions.filter((zone) => result.findings.some((item) => item.zone_id === zone.id))
     .map((zone) => zone.name + ([zone.lower, zone.upper].some(Boolean) ? " (" + [zone.lower, zone.upper].filter(Boolean).join("–") + ")" : ""));
@@ -570,6 +634,26 @@ function renderRoute(mission, result) {
   renderReview();
 }
 
+function renderTripSchedule(mission, result) {
+  const panel = document.querySelector("#route-trip-schedule");
+  panel.hidden = mission.mode !== "trip";
+  if (panel.hidden) return;
+  const { schedule } = mission;
+  const { pickup, dropoff } = estimateTripTimes(schedule, result.eta_minutes, routePreviewedAt);
+  const byDropoff = schedule?.kind === "dropoff";
+  document.querySelector("#route-pickup-time-label").textContent = schedule?.kind === "pickup"
+    ? "Scheduled pickup" : "Estimated pickup";
+  document.querySelector("#route-pickup-time").textContent = pickup === null
+    ? schedule ? "Unavailable" : "As soon as possible"
+    : scheduledTimeFormat.format(pickup);
+  document.querySelector("#route-dropoff-time-label").textContent = byDropoff ? "Drop-off target" : "Estimated drop-off";
+  document.querySelector("#route-dropoff-time").textContent = dropoff === null
+    ? "Unavailable" : scheduledTimeFormat.format(dropoff);
+  document.querySelector("#route-schedule-status").textContent = tripScheduleExpired(mission, result)
+    ? "The planned time has passed. Go back and choose a later time."
+    : "Times are for this simulation.";
+}
+
 saveRouteDraft.addEventListener("click", () => {
   if (!routeMission || !selectedRoute) return;
   const { mode, origin, destination } = routeMission;
@@ -578,7 +662,11 @@ saveRouteDraft.addEventListener("click", () => {
     saveDraft(mode, {
       detail: destination.name,
       place: destination,
-      preview: { candidate, origin: origin.kind === "device" ? null : origin },
+      schedule: routeMission.schedule,
+      preview: {
+        candidate,
+        origin: origin.kind === "device" ? null : { ...origin, address: origin.address ?? "" },
+      },
     });
   } else {
     saveDraft(mode, { detail: origin.name, mission: routeMission, preview: { candidate } });
@@ -587,20 +675,33 @@ saveRouteDraft.addEventListener("click", () => {
   saveRouteStatus.textContent = label + " saved with the " + (candidate === "detour" ? "detour." : "direct route.");
 });
 
+function tripScheduleExpired(mission, result) {
+  if (mission.mode !== "trip" || !mission.schedule) return false;
+  const { pickup } = estimateTripTimes(mission.schedule, result.eta_minutes, routePreviewedAt);
+  return (pickup ?? mission.schedule.timestamp) <= Date.now();
+}
+
 function renderReview() {
   const blocked = selectedRoute.status === "blocked";
-  const decision = reviews.get(selectedRoute);
-  approveRoute.disabled = blocked;
+  const expired = tripScheduleExpired(routeMission, selectedRoute);
+  const decision = expired && reviews.get(selectedRoute) === "approved" ? undefined : reviews.get(selectedRoute);
+  approveRoute.disabled = blocked || expired;
   approveRoute.setAttribute("aria-pressed", String(decision === "approved"));
   holdRoute.setAttribute("aria-pressed", String(decision === "held"));
   reviewStatus.textContent = decision === "approved" ? "Approved for this simulation." :
     decision === "held" ? "On hold for this simulation." :
     blocked ? "Only Hold is available because this route overlaps listed FAA airspace." :
+    expired ? "Choose a later trip time to approve this simulation." :
     "Awaiting your decision.";
 }
 
 approveRoute.addEventListener("click", () => {
   if (selectedRoute?.status !== "no_listed_overlap") return;
+  if (tripScheduleExpired(routeMission, selectedRoute)) {
+    renderTripSchedule(routeMission, selectedRoute);
+    renderReview();
+    return;
+  }
   reviews.set(selectedRoute, "approved");
   renderReview();
 });
@@ -713,7 +814,7 @@ document.querySelector("#back-to-order").addEventListener("click", () => {
   if (mission.mode === "trip") {
     startingPoint = mission.origin;
     updateMap(mission.origin);
-    openPlan("trip", mission.destination, mission.useAI);
+    openPlan("trip", mission.destination, mission.useAI, mission.schedule ?? null);
   } else {
     updateMap(mission.origin, mission.destination);
     foodOrder.open(mission.destination, mission);

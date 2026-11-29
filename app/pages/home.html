@@ -9,10 +9,10 @@
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@5.12.0/dist/maplibre-gl.css"
         integrity="sha384-mnM9NG1099tBMNxdDQNDKIxYcn/fmqQXFJvbT5l1MsrWvzfxBEffceBsw75/cW2R" crossorigin="anonymous">
   <link rel="icon" href="/static/breez-favicon.ico" type="image/x-icon">
-  <link rel="stylesheet" href="/static/breez.css?v=24">
+  <link rel="stylesheet" href="/static/breez.css?v=25">
   <script defer src="https://cdn.jsdelivr.net/npm/maplibre-gl@5.12.0/dist/maplibre-gl.js"
           integrity="sha384-7+0QVD3+GoeOjaW35yTmpj0FR1K45ugw4ZUY0qEFomHSmAude6e9nB6/Xy5aPnzQ" crossorigin="anonymous"></script>
-  <script type="module" src="/static/home.js?v=33"></script>
+  <script type="module" src="/static/home.js?v=34"></script>
 </head>
 <body>
   <header class="site-header">
@@ -49,6 +49,13 @@
       <p class="form-note" id="save-route-status" role="status"></p>
       <h2 id="route-title" tabindex="-1">Delivery simulation</h2>
       <p class="route-status" id="route-status"></p>
+      <section id="route-trip-schedule" aria-label="Trip schedule" hidden>
+        <dl class="route-details">
+          <div><dt id="route-pickup-time-label">Pickup time</dt><dd id="route-pickup-time"></dd></div>
+          <div><dt id="route-dropoff-time-label">Estimated drop-off</dt><dd id="route-dropoff-time"></dd></div>
+        </dl>
+        <p class="form-note" id="route-schedule-status" role="status"></p>
+      </section>
       <section class="route-legend" aria-labelledby="route-legend-title">
         <h3 id="route-legend-title">Map key</h3>
         <div class="route-legend-items">
@@ -202,6 +209,20 @@
         <p class="form-note place-credit"><a href="https://www.openstreetmap.org/copyright">Place data © OpenStreetMap contributors</a> · <a href="https://www.census.gov/data/developers/data-sets/Geocoding-services.html">U.S. Census Bureau address lookup</a></p>
       </div>
       <div id="trip-plan-actions">
+        <fieldset class="trip-schedule" id="trip-schedule">
+          <legend>When do you want to fly?</legend>
+          <label for="trip-schedule-kind">Trip timing</label>
+          <select id="trip-schedule-kind">
+            <option value="">As soon as possible</option>
+            <option value="pickup">Schedule pickup</option>
+            <option value="dropoff">Arrive by</option>
+          </select>
+          <div id="trip-schedule-fields" hidden>
+            <label id="trip-schedule-label" for="trip-schedule-time">Pickup date and time</label>
+            <input id="trip-schedule-time" type="datetime-local" aria-describedby="trip-time-zone" disabled>
+            <p class="form-note" id="trip-time-zone"></p>
+          </div>
+        </fieldset>
         <p class="form-note" id="plan-note">This draft stays in this tab. Sign-in will be required to book or place an order.</p>
         <div class="cart-actions">
           <button class="save" id="simulate-trip" type="button" disabled>Simulate trip route</button>

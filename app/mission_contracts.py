@@ -36,21 +36,32 @@ class ConciergeRequest(Contract):
 TripCategory = Annotated[str, Field(max_length=64, pattern=r"^[a-z][a-z0-9_]*(?::[a-z][a-z0-9_]*)?$")]
 
 
+LocalTripTime = Annotated[str, Field(pattern=r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$")]
+
+
+class TripScheduleIntent(Contract):
+    kind: Literal["pickup", "dropoff"]
+    local_time: LocalTripTime
+
+
 class TripIntent(Contract):
     destination: str | None = Field(min_length=1, max_length=120)
     category: TripCategory | None
     city: str | None = Field(min_length=1, max_length=80)
     follow_up: str | None = Field(min_length=1, max_length=220)
     reply_options: list[Annotated[str, Field(min_length=1, max_length=80)]] | None = Field(default=None, max_length=3)
+    schedule: TripScheduleIntent | None = None
 
 
 class TripAssistResult(TripIntent):
+    schedule: TripScheduleIntent | None
     reply_options: list[Annotated[str, Field(min_length=1, max_length=80)]] = Field(max_length=3)
 
 
 class TripAssistRequest(Contract):
     message: str = Field(min_length=1, max_length=500)
     previous: TripIntent | None = None
+    local_now: LocalTripTime | None = None
 
 
 class Coordinates(Contract):
