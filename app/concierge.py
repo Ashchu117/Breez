@@ -199,7 +199,7 @@ def trip_assist(payload: TripAssistRequest, response: Response) -> TripIntent:
         return previous
     body = provider_body(payload.model_dump_json(), TripAssistResult, TRIP_SYSTEM, "breez_trip_intent")
     result = request_model(body, TripAssistResult, "AI trip planning", "You can still search for a destination.",
-                           max_request_bytes=5000)
+                           max_request_bytes=9000)
     result.city = normalize_city(result.city)
     if REAL_ESTATE.search(payload.message):
         return result.model_copy(update={

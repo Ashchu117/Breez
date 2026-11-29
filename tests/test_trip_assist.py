@@ -68,6 +68,7 @@ class TripAssistTests(TestCase):
             request = TripAssistRequest(message="Find a public beach", previous=intent)
             destination = trip_assist(request, Response())
             self.assertEqual(model.call_count, 1)
+            self.assertLess(len(model.call_args.args[0]), model.call_args.kwargs["max_request_bytes"])
         self.assertIsNone(destination.follow_up)
         self.assertEqual(destination.city, "Delray Beach")
         self.assertEqual(destination.category, "natural:beach")
