@@ -9,10 +9,10 @@
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@5.12.0/dist/maplibre-gl.css"
         integrity="sha384-mnM9NG1099tBMNxdDQNDKIxYcn/fmqQXFJvbT5l1MsrWvzfxBEffceBsw75/cW2R" crossorigin="anonymous">
   <link rel="icon" href="/static/breez-favicon.ico" type="image/x-icon">
-  <link rel="stylesheet" href="/static/breez.css?v=26">
+  <link rel="stylesheet" href="/static/breez.css?v=27">
   <script defer src="https://cdn.jsdelivr.net/npm/maplibre-gl@5.12.0/dist/maplibre-gl.js"
           integrity="sha384-7+0QVD3+GoeOjaW35yTmpj0FR1K45ugw4ZUY0qEFomHSmAude6e9nB6/Xy5aPnzQ" crossorigin="anonymous"></script>
-  <script type="module" src="/static/home.js?v=35"></script>
+  <script type="module" src="/static/home.js?v=36"></script>
 </head>
 <body>
   <header class="site-header">
@@ -46,30 +46,36 @@
     <section class="traffic" aria-labelledby="traffic-title">
       <div class="map" id="traffic-map" aria-label="Interactive air traffic map centered on Lakeland"></div>
       <div class="traffic-info">
-        <h2 id="traffic-title"><span class="traffic-dot" aria-hidden="true"></span> <span id="traffic-area">Lakeland air traffic</span></h2>
-        <p id="traffic-status" role="status">Loading the map…</p>
-        <div class="traffic-actions">
-          <button class="recenter" id="recenter-map" type="button" hidden>Recenter map</button>
-          <button class="recenter" id="retry-traffic" type="button" hidden>Retry traffic</button>
-        </div>
-        <div class="map-controls-guide" id="map-controls-guide" hidden>
-          <section class="map-mouse-guide" aria-labelledby="map-mouse-guide-title">
-            <h3 id="map-mouse-guide-title">Mouse controls</h3>
-            <dl>
-              <dt>Scroll wheel</dt><dd>Zoom in or out</dd>
-              <dt>Left-click + drag</dt><dd>Pan</dd>
-              <dt>Right-click + drag</dt><dd>Rotate or tilt</dd>
-              <dt>Double-click</dt><dd>Zoom in</dd>
-            </dl>
-          </section>
-          <details class="map-touch-guide">
-            <summary>Touch controls</summary>
-            <dl>
-              <dt>Drag with one finger</dt><dd>Move the map</dd>
-              <dt>Pinch or spread</dt><dd>Zoom in or out</dd>
-              <dt>Twist with two fingers</dt><dd>Rotate</dd>
-            </dl>
-          </details>
+        <button class="traffic-toggle" type="button" id="traffic-toggle" aria-controls="traffic-details" aria-expanded="false">
+          <span class="traffic-dot" aria-hidden="true"></span>
+          <span id="traffic-count">Loading map…</span>
+        </button>
+        <div id="traffic-details">
+          <h2 id="traffic-title"><span class="traffic-dot" aria-hidden="true"></span> <span id="traffic-area">Lakeland air traffic</span></h2>
+          <p id="traffic-status" role="status">Loading the map…</p>
+          <div class="traffic-actions">
+            <button class="recenter" id="recenter-map" type="button" hidden>Recenter map</button>
+            <button class="recenter" id="retry-traffic" type="button" hidden>Retry traffic</button>
+          </div>
+          <div class="map-controls-guide" id="map-controls-guide" hidden>
+            <section class="map-mouse-guide" aria-labelledby="map-mouse-guide-title">
+              <h3 id="map-mouse-guide-title">Mouse controls</h3>
+              <dl>
+                <dt>Scroll wheel</dt><dd>Zoom in or out</dd>
+                <dt>Left-click + drag</dt><dd>Pan</dd>
+                <dt>Right-click + drag</dt><dd>Rotate or tilt</dd>
+                <dt>Double-click</dt><dd>Zoom in</dd>
+              </dl>
+            </section>
+            <section class="map-touch-guide" aria-labelledby="map-touch-guide-title">
+              <h3 id="map-touch-guide-title">Touch controls</h3>
+              <dl>
+                <dt>Drag with one finger</dt><dd>Move the map</dd>
+                <dt>Pinch or spread</dt><dd>Zoom in or out</dd>
+                <dt>Twist with two fingers</dt><dd>Rotate</dd>
+              </dl>
+            </section>
+          </div>
         </div>
       </div>
       <p class="attribution">

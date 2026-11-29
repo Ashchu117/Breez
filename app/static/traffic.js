@@ -4,6 +4,22 @@ import { installRouteOverlay, routeExtent } from "./delivery-map.js?v=2";
 const title = document.querySelector("#traffic-area");
 const trafficStatus = document.querySelector("#traffic-status");
 const trafficPanel = document.querySelector(".traffic-info");
+const trafficToggle = document.querySelector("#traffic-toggle");
+const trafficCount = document.querySelector("#traffic-count");
+
+trafficToggle.addEventListener("click", () => {
+  trafficToggle.setAttribute("aria-expanded", String(trafficToggle.getAttribute("aria-expanded") === "false"));
+});
+trafficPanel.addEventListener("keydown", (event) => {
+  if (event.key !== "Escape" || trafficToggle.getAttribute("aria-expanded") !== "true" || !trafficToggle.offsetWidth) return;
+  trafficToggle.setAttribute("aria-expanded", "false");
+  trafficToggle.focus();
+});
+
+function setTrafficStatus(text, count = text) {
+  trafficStatus.textContent = text;
+  trafficCount.textContent = count;
+}
 const recenter = document.querySelector("#recenter-map");
 const controlsGuide = document.querySelector("#map-controls-guide");
 const retryTraffic = document.querySelector("#retry-traffic");
@@ -21,7 +37,7 @@ function viewAt({ lat, lon }) {
 
 export function startMap() {
   if (!window.maplibregl) {
-    trafficStatus.textContent = "Map unavailable";
+    setTrafficStatus("Map unavailable");
     return () => {};
   }
 
@@ -37,7 +53,7 @@ export function startMap() {
       scrollZoom: true,
     });
   } catch {
-    trafficStatus.textContent = "Map unavailable";
+    setTrafficStatus("Map unavailable");
     return () => {};
   }
 
@@ -99,8 +115,9 @@ export function startMap() {
     trafficPanel.toggleAttribute("data-delayed", delayed);
     for (const marker of markers) marker.getElement().toggleAttribute("data-delayed", delayed);
     const time = timeFormatter.format(snapshot.observed_at);
-    trafficStatus.textContent = delayed ? "Aircraft feed delayed · last update " + time :
-      markers.length + " aircraft in region · updated " + time;
+    const count = markers.length + " aircraft";
+    setTrafficStatus(delayed ? "Aircraft feed delayed · last update " + time :
+      count + " in region · updated " + time, delayed ? "Aircraft feed delayed" : count);
     retryTraffic.hidden = !delayed;
   }
 
@@ -113,7 +130,7 @@ export function startMap() {
     if (lastSnapshot && !isRecent(lastSnapshot)) {
       clearMarkers();
       lastSnapshot = undefined;
-      trafficStatus.textContent = "Refreshing aircraft positions…";
+      setTrafficStatus("Refreshing aircraft positions…", "Updating aircraft…");
     }
     const { lat, lon } = regionalPoint(center);
     const params = new URLSearchParams({ lat, lon });
@@ -153,7 +170,7 @@ export function startMap() {
       else {
         lastSnapshot = undefined;
         clearMarkers();
-        trafficStatus.textContent = "Aircraft feed unavailable · map and routes still work";
+        setTrafficStatus("Aircraft feed unavailable · map and routes still work", "Aircraft unavailable");
         retryTraffic.hidden = false;
       }
     } finally {
@@ -165,7 +182,7 @@ export function startMap() {
   }
 
   map.on("error", () => {
-    if (!ready) trafficStatus.textContent = "Map unavailable";
+    if (!ready) setTrafficStatus("Map unavailable");
   });
   map.once("load", () => {
     ready = true;
@@ -200,7 +217,7 @@ export function startMap() {
       clearMarkers();
       retryTraffic.hidden = true;
       if (ready) {
-        trafficStatus.textContent = "Loading aircraft for this area…";
+        setTrafficStatus("Loading aircraft for this area…", "Loading aircraft…");
         refreshTraffic();
       }
     }

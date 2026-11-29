@@ -211,10 +211,27 @@ a { color: inherit; }
 .map-controls-guide dl { display: grid; grid-template-columns: auto auto; gap: 0.24rem 0.75rem; margin: 0; font-size: 0.73rem; }
 .map-controls-guide dt { color: var(--muted); }
 .map-controls-guide dd { margin: 0; }
-.map-touch-guide { display: none; }
-.map-touch-guide summary { cursor: pointer; color: var(--accent); font-size: 0.78rem; }
-.map-touch-guide dl { margin-top: 0.45rem; }
+.traffic-toggle, .map-touch-guide { display: none; }
 @media (pointer: coarse), (max-width: 760px) and (any-pointer: coarse) {
+  .traffic-info { min-width: 0; padding: 0; }
+  .traffic-toggle {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+    gap: 0.35rem;
+    padding: 0.4rem 0.65rem;
+    border: 0;
+    border-radius: inherit;
+    background: transparent;
+    color: inherit;
+    font-size: 0.78rem;
+    font-weight: 650;
+  }
+  .traffic-toggle .traffic-dot { margin: 0; }
+  .traffic-toggle::after { content: ""; width: 0.35rem; height: 0.35rem; margin-left: 0.15rem; border: solid var(--muted); border-width: 0 1px 1px 0; transform: rotate(45deg); }
+  .traffic-toggle[aria-expanded="true"]::after { transform: rotate(225deg); }
+  .traffic-toggle[aria-expanded="false"] + #traffic-details { display: none; }
+  #traffic-details { padding: 0.2rem 0.65rem 0.55rem; }
   .map-mouse-guide { display: none; }
   .map-touch-guide { display: block; }
 }
@@ -421,7 +438,7 @@ dialog input { display: block; width: 100%; margin-top: 0.5rem; padding: 0.7rem;
   .traffic { position: relative; inset: auto; z-index: auto; height: 24rem; border-top: 1px solid var(--border); }
   .map { inset: 0; }
   .traffic::before, .traffic::after { content: none; }
-  .traffic-info { left: 0.75rem; right: auto; top: 0.75rem; min-width: 0; max-width: calc(100% - 3.75rem); padding: 0.5rem 0.65rem; }
+  .traffic-info { left: 0.75rem; right: auto; top: 0.75rem; min-width: 0; max-width: calc(100% - 3.75rem); }
   .map-controls-guide { margin-top: 0.3rem; padding-top: 0.3rem; }
   .recenter { margin-top: 0.25rem; }
   .attribution { bottom: 0.55rem; right: 0.55rem; max-width: calc(100% - 1.1rem); }
