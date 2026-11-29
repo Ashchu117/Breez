@@ -14,7 +14,6 @@ from pydantic import ValidationError
 
 from app.mission_contracts import BriefingRequest, ConciergeRequest, ExtractedMission, RouteBriefing, TripAssistRequest, TripAssistResult, TripIntent
 from app.route_simulation import alternative_route, simulate_route
-from app.trip_places import normalize_city
 
 
 router = APIRouter(prefix="/api")
@@ -36,22 +35,11 @@ SYSTEM = (
 TRIP_SYSTEM = (
     "Help the user choose a Florida destination. Use the previous intent to interpret a follow-up. "
     "For an explicitly named business, landmark, address, or city, set destination to concise searchable text. "
-    "For a type of place, use a precise snake_case category from the Overture Places taxonomy "
-    "when known. For example: grocery_store, automotive_repair, movie_theater, video_game_store, "
-    "bookstore, art_museum, hotel, pharmacy. Preserve a subtype when the user requests it. "
-    "For a public beach in Delray, use natural:beach, city Delray Beach, and destination null. "
-    "Do not treat the city name Delray Beach as a named destination when the user asks for a beach there. "
-    "Breez cannot search real estate listings. For a request to buy, rent, or browse homes or property, "
-    "say so in follow_up, preserve an explicitly requested city, and offer 'Find a hotel' and "
-    "'Find a public beach' as reply_options. Set category and destination to null. "
-    "If the user selects one of these options, use tourism:hotel or natural:beach respectively. "
-    "Put category labels only in category. A game store usually means video_game_store. "
-    "For a tabletop game store use games. Use destination only for literal name words or brands, "
-    "not features such as open now; Breez cannot verify those. "
-    "For a clear category search set follow_up to null unless scheduling needs clarification. "
-    "Set destination to a requested venue-name keyword "
-    "that must match, if any. For example, 'IMAX theater at 5pm' uses category amenity:cinema, "
-    "destination IMAX, and city null. Keep times out of place-search fields. "
+    "For a type of place, choose the best established OpenStreetMap tag as key:value. "
+    "Put tags only in category. Choose a precise OpenStreetMap tag. "
+    "Examples: grocery stores use shop:supermarket, mechanics use shop:car_repair, a game store "
+    "normally uses shop:video_games, a tabletop game store uses shop:games, and bookstores use shop:books. "
+    "For a clear category search set destination and follow_up to null unless scheduling needs clarification. "
     "When a date or time is requested, return schedule with kind pickup for departure times, "
     "or dropoff for arrival deadlines, and local_time in YYYY-MM-DDTHH:MM format. "
     "Use local_now as the current date and time in the user's device time zone. A time without a date "
@@ -64,12 +52,11 @@ TRIP_SYSTEM = (
     "A request for a general category "
     "does not need a business name. If unsure of a tag, ask what kind of place or business to search. "
     "Phrases like 'help me find one' and 'yes, search for me' continue the previous request. "
-    "Keep its destination keyword, category, and city unless the user changes them. When the user "
+    "Keep its destination or category and city unless the user changes them. When the user "
     "accepts an offered general search and there is a known category, clear follow_up and search. "
     "If the user wants somewhere in a city and has not picked a place or category, keep the city "
     "and ask what kind of place they want. A request to go to the city itself is a named destination. "
-    "Use the requested search city only, without state or ZIP. Expand abbreviations like Ft to Fort. "
-    "If the user gives no city, use null and search near the starting point without asking for a city. "
+    "Use the requested search city only, without state or ZIP, or null to use the selected starting area. "
     "For a missing destination, competing options or unverified requirements like "
     "open now or specific services, ask one short helpful question in follow_up. Preserve a known category or "
     "city for the next message. If a constraint cannot be verified, offer a general search or ask for a name. "
@@ -83,15 +70,6 @@ TRIP_SYSTEM = (
 TRIP_SEARCH_CONFIRMATION = re.compile(
     r"(?:yes|sure|okay|ok|please|go ahead|(?:yes )?(?:search(?: for me)?|help me find one))(?: please)?"
 )
-REAL_ESTATE = re.compile(
-    r"\b(?:real estate listings?|(?:beachfront|waterfront) (?:homes|properties|condos)"
-    r"|(?:homes?|houses?|propert(?:y|ies)|condos?|apartments?) (?:for sale|for rent)"
-    r"|(?:buy|purchase|rent)\b.{0,80}\b(?:homes?|houses?|propert(?:y|ies)|condos?|apartments?))\b",
-    re.IGNORECASE,
-)
-PROPERTY_SEARCH_NOTE = "Breez can’t search property listings. Would you like to find a hotel or a public beach instead?"
-PROPERTY_ALTERNATIVES = {"Find a hotel": "tourism:hotel", "Find a public beach": "natural:beach"}
-
 BRIEFING_SYSTEM = (
     "Explain Breez's computed route result to a human reviewer in two or three plain sentences. "
     "Use only the supplied facts. For a blocked route, explain that the route crosses listed FAA "
@@ -191,10 +169,6 @@ def concierge(payload: ConciergeRequest, response: Response) -> ExtractedMission
 def trip_assist(payload: TripAssistRequest, response: Response) -> TripIntent:
     response.headers["Cache-Control"] = "no-store"
     previous = payload.previous
-    if previous and previous.follow_up == PROPERTY_SEARCH_NOTE and payload.message in PROPERTY_ALTERNATIVES:
-        return previous.model_copy(update={
-            "category": PROPERTY_ALTERNATIVES[payload.message], "follow_up": None, "reply_options": [],
-        })
     reply = " ".join(re.sub(r"[,!.?]", " ", payload.message.casefold()).split())
     if (previous and not previous.follow_up and previous.category
             and TRIP_SEARCH_CONFIRMATION.fullmatch(reply)):
@@ -202,27 +176,6 @@ def trip_assist(payload: TripAssistRequest, response: Response) -> TripIntent:
     body = provider_body(payload.model_dump_json(), TripAssistResult, TRIP_SYSTEM, "breez_trip_intent")
     result = request_model(body, TripAssistResult, "AI trip planning", "You can still search for a destination.",
                            max_request_bytes=9000)
-    result.city = normalize_city(result.city)
-    if re.search(r"\b(?:closest to me|near me|near my (?:current )?location)\b", reply):
-        result.city = None
-    if REAL_ESTATE.search(payload.message):
-        return result.model_copy(update={
-            "destination": None, "category": None, "follow_up": PROPERTY_SEARCH_NOTE,
-            "reply_options": list(PROPERTY_ALTERNATIVES),
-        })
-    if result.city == "Delray Beach" and result.category == "natural:beach" and result.destination in (
-        "beach", "public beach", "Delray", "Delray Beach"
-    ):
-        result.destination = None
-    # Keep a clear IMAX request local even if the model asks for a city.
-    if re.fullmatch(
-        r"imax(?: (?:movie )?theat(?:er|re)s?)?(?: at \d{1,2}(?::\d{2})?\s*[ap]m)?",
-        reply,
-    ):
-        return result.model_copy(update={
-            "category": "amenity:cinema", "destination": "IMAX", "city": None,
-            "follow_up": None, "reply_options": [],
-        })
     if (not result.category and not result.follow_up and result.destination
             and re.fullmatch(r"[a-z][a-z0-9_]*:[a-z][a-z0-9_]*", result.destination)
             and len(result.destination) <= 64):

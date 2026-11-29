@@ -1,9 +1,9 @@
-import { createPlaceSearch, isPlace, searchPlaces } from "./places.js?v=13";
+import { createPlaceSearch, isPlace, searchPlaces } from "./places.js?v=14";
 import { floridaPoly, isInFlorida } from "./geography.js?v=1";
 import { startMap } from "./traffic.js?v=10";
 import { createFoodOrder, readFoodMission } from "./food-order.js?v=9";
 import { simulateMission } from "./simulation.js?v=3";
-import { findNamedTripPlaces, findTripPlaces, tripCategoryName } from "./trip-places.js?v=8";
+import { findTripPlaces, tripCategoryName } from "./trip-places.js?v=9";
 import { formatLocalInput, parseLocalInput, normalizeSchedule, estimateTripTimes, formatFlightDuration } from "./trip-schedule.js?v=2";
 
 const planTypes = {
@@ -405,16 +405,8 @@ async function submitTripAssist(message) {
       body: JSON.stringify({ message, previous: tripIntent, local_now: formatLocalInput(Date.now()) }),
       signal: AbortSignal.any([controller.signal, AbortSignal.timeout(22000)]),
     });
-    let intent;
-    if (response.ok) intent = await response.json();
-    else {
-      // A direct place name can still be looked up without an AI interpretation.
-      const direct = message.match(/^(?:take|fly|bring) me to (.+)$/i)?.[1];
-      if (!direct || tripIntent || /\b(?:closest|nearest|nearby|tomorrow|today|by|at)\b/i.test(direct)) {
-        throw new Error("AI trip planning unavailable");
-      }
-      intent = { destination: direct, category: null, city: null, follow_up: null };
-    }
+    if (!response.ok) throw new Error("AI trip planning unavailable");
+    const intent = await response.json();
     if (controller.signal.aborted || !dialog.open) return;
     tripIntent = intent;
     const requestedSchedule = normalizeSchedule({
@@ -440,20 +432,14 @@ async function submitTripAssist(message) {
     tripSearchAgain.hidden = true;
     tripAssistMessage.value = "";
     const target = category
-      ? (destination ? destination + " " : "") + tripCategoryName(category).toLowerCase()
-        + (city ? " in " + city : " near your starting area")
+      ? tripCategoryName(category).toLowerCase() + (city ? " in " + city : " near your starting area")
       : destination;
     tripAssistStatus.textContent = "Looking for " + target + "…";
     const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(21000)]);
     let places;
     try {
-      if (category) {
-        places = await findTripPlaces(category, city, destination, startingPoint, signal);
-      } else if (/^\d/.test(destination)) {
-        places = (await searchPlaces(destination, signal, startingPoint)).places.filter(place => place.kind !== "completion");
-      } else {
-        places = await findNamedTripPlaces(destination, city, startingPoint, signal);
-      }
+      places = category ? await findTripPlaces(category, city, startingPoint, signal) :
+        (await searchPlaces(destination, signal, startingPoint)).places.filter(place => place.kind !== "completion");
     } catch {
       if (!controller.signal.aborted) {
         tripSearchAgain.hidden = false;
@@ -468,8 +454,7 @@ async function submitTripAssist(message) {
     tripSearch.setSuggestions(places);
     tripSearchPanel.hidden = places.length === 0;
     tripAssistStatus.textContent = places.length
-      ? (category ? "Closest matches found. Choose a destination below." : "Choose a destination below.")
-        + (destination === "IMAX" ? " Check showtimes with the theater." : "")
+      ? "Choose a destination below." + (category ? " Matches are ordered by distance from your start." : "")
       : "I didn’t find a mapped match for " + target
         + ". Try a specific place name, a nearby city, or manual search.";
     (document.querySelector("#destination-results li") || tripSearchAgain).focus();

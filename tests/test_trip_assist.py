@@ -36,39 +36,13 @@ class TripAssistTests(TestCase):
             trip_assist(TripAssistRequest(message="Yes, search for me", previous=pending), Response())
             self.assertEqual(model.call_count, 2)
 
-    def test_imax_query_searches_nearby_even_if_model_asks_for_city(self):
-        result = TripAssistResult(destination=None, category="amenity:cinema", city=None,
-                                  follow_up="Which Florida city should I search in?", reply_options=[], schedule=None)
-        with patch("app.concierge.request_model", return_value=result):
-            intent = trip_assist(TripAssistRequest(message="imax theater at 5pm"), Response())
-        self.assertEqual(intent.destination, "IMAX")
-        self.assertEqual(intent.category, "amenity:cinema")
-        self.assertIsNone(intent.city)
-        self.assertIsNone(intent.follow_up)
-
-    def test_trip_keeps_schedule_for_imax(self):
-        schedule = {"kind": "dropoff", "local_time": "2026-11-28T17:00"}
-        result = TripAssistResult(destination=None, category="amenity:cinema", city=None,
+    def test_named_destination_keeps_scheduled_time(self):
+        schedule = {"kind": "pickup", "local_time": "2026-12-02T17:00"}
+        result = TripAssistResult(destination="Lakeland Public Library", category=None, city=None,
                                   follow_up=None, reply_options=[], schedule=schedule)
-        request = TripAssistRequest(message="imax theater at 5pm", local_now="2026-11-28T14:00")
-        with patch("app.concierge.request_model", return_value=result) as model:
+        request = TripAssistRequest(message="Fly to Lakeland Public Library on December 2 at 5pm",
+                                    local_now="2026-11-28T14:00")
+        with patch("app.concierge.request_model", return_value=result):
             intent = trip_assist(request, Response())
-
+        self.assertEqual(intent.destination, "Lakeland Public Library")
         self.assertEqual(intent.schedule.model_dump(), schedule)
-        self.assertIn(b"2026-11-28T14:00", model.call_args.args[0])
-
-    def test_property_search_offers_mapped_places_in_same_city(self):
-        result = TripAssistResult(destination=None, category=None, city="Delray",
-                                  follow_up=None, reply_options=[], schedule=None)
-        with patch("app.concierge.request_model", return_value=result) as model:
-            request = TripAssistRequest(message="Find beachfront properties for sale in Delray")
-            intent = trip_assist(request, Response())
-            self.assertIn("property listings", intent.follow_up)
-            self.assertEqual(intent.reply_options, ["Find a hotel", "Find a public beach"])
-            request = TripAssistRequest(message="Find a public beach", previous=intent)
-            destination = trip_assist(request, Response())
-            self.assertEqual(model.call_count, 1)
-            self.assertLess(len(model.call_args.args[0]), model.call_args.kwargs["max_request_bytes"])
-        self.assertIsNone(destination.follow_up)
-        self.assertEqual(destination.city, "Delray Beach")
-        self.assertEqual(destination.category, "natural:beach")

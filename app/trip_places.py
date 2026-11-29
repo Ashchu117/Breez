@@ -1,8 +1,7 @@
-"""Resolve Florida trip searches against the local place index."""
+"""Look up mapped Florida destinations by OpenStreetMap category."""
 
 import json
 import re
-import sqlite3
 from functools import lru_cache
 from threading import BoundedSemaphore
 from time import monotonic
@@ -10,28 +9,23 @@ from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
 from fastapi import APIRouter, HTTPException, Response
-from pydantic import Field
 
-from app.local_places import search_index
+from app.florida import inside_ring, is_in_florida
 from app.mission_contracts import Contract, Coordinates, Place, TripCategory
 
 router = APIRouter(prefix="/api")
+URL = "https://photon.komoot.io/api/"
 CENSUS_PLACES = "https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/Places_CouSub_ConCity_SubMCD/MapServer"
+LEGACY_TAGS = {"supermarket": "shop", "pharmacy": "amenity", "restaurant": "amenity",
+        "cafe": "amenity", "park": "leisure", "hospital": "amenity", "car_repair": "shop"}
 LIMIT_BYTES = 512 * 1024
 slots = BoundedSemaphore(2)
 
 
-def normalize_city(city):
-    if city and city.casefold() == "delray":
-        return "Delray Beach"
-    return re.sub(r"^ft\.?\s+", "Fort ", city, flags=re.IGNORECASE) if city else city
-
-
 class TripPlacesRequest(Contract):
-    category: TripCategory | None
+    category: TripCategory
     city: str | None
     region: Coordinates
-    keyword: str | None = Field(default=None, min_length=1, max_length=120)
 
 
 def read_json(url, timeout=6):
@@ -66,26 +60,63 @@ def city_polygons(city, cache_window):
     return []
 
 
+@lru_cache(maxsize=96)
+def mapped_places(category, city, lat, lon, cache_window):
+    tag, value = category.split(":", 1)
+    polygons = city_polygons(city, cache_window) if city else []
+    if city and not polygons:
+        return []
+    if polygons:
+        lons, lats = zip(*(point for polygon in polygons for point in polygon[0]))
+        bounds = (min(lons), min(lats), max(lons), max(lats))
+        lat, lon = (bounds[1] + bounds[3]) / 2, (bounds[0] + bounds[2]) / 2
+    else:
+        bounds = (lon - 0.4, lat - 0.4, lon + 0.4, lat + 0.4)
+    params = urlencode({
+        "include": f"osm.{tag}.{value}", "bbox": ",".join(map(str, bounds)),
+        "lat": lat, "lon": lon, "zoom": 12, "limit": 50, "dedupe": 0,
+    })
+    payload = read_json(URL + "?" + params, timeout=8)
+    places = []
+    for feature in payload["features"]:
+        tags = feature["properties"]
+        name = tags.get("name")
+        if (tags.get("osm_key") != tag or tags.get("osm_value") != value
+                or not name or len(name) > 240 or feature["geometry"]["type"] != "Point"):
+            continue
+        longitude, latitude = feature["geometry"]["coordinates"]
+        street = " ".join(filter(None, (tags.get("housenumber"), tags.get("street"))))
+        address = ", ".join(filter(None, (street, tags.get("city") or city, "Florida")))
+        place = Place(name=name, address=address[:300], lat=latitude, lon=longitude)
+        if not is_in_florida(place):
+            continue
+        if polygons and not any(inside_ring(place, outer) and not any(inside_ring(place, hole) for hole in holes)
+                                for outer, *holes in polygons):
+            continue
+        places.append(place)
+    return places
+
+
 @router.post("/trip-places")
 def trip_places(payload: TripPlacesRequest, response: Response) -> list[Place]:
     response.headers["Cache-Control"] = "no-store"
-    if not payload.category and not payload.keyword:
-        raise HTTPException(422, "Enter a place or category.")
+    category = payload.category
+    if ":" not in category:
+        if category not in LEGACY_TAGS:
+            raise HTTPException(422, "Use a mapped place category.")
+        category = f"{LEGACY_TAGS[category]}:{category}"
     city = payload.city
     if city and (len(city) > 80 or not re.fullmatch(r"[\w .'-]+", city)):
         raise HTTPException(422, "Use a Florida city name.")
-    city = normalize_city(city)
-    lat, lon = payload.region.lat, payload.region.lon
+    lat = round(payload.region.lat * 2) / 2
+    lon = round(payload.region.lon * 2) / 2
     if not (24 <= lat <= 31.5 and -88 <= lon <= -79.5):
         raise HTTPException(422, "Choose a starting point in Florida.")
     if not slots.acquire(blocking=False):
         raise HTTPException(503, "Place search is busy. Try again.")
     try:
-        polygons = city_polygons(city, int(monotonic() // 300)) if city else []
-        if city and not polygons:
-            return []
-        return search_index(payload.category, payload.keyword, lat, lon, polygons)
-    except (OSError, ValueError, TypeError, AttributeError, KeyError, sqlite3.Error):
-        raise HTTPException(503, "Florida place search is temporarily unavailable.") from None
+        return mapped_places(category, city, None if city else lat, None if city else lon, int(monotonic() // 300))
+    except (OSError, ValueError, TypeError, AttributeError, KeyError):
+        raise HTTPException(503, "Category search is temporarily unavailable.") from None
     finally:
         slots.release()
