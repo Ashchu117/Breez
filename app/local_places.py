@@ -66,11 +66,18 @@ def query_places(db, expression, lat, lon, bounds, category, polygons):
     order, scale = distance_order(lat)
     if not category:
         order = "bm25(places_fts), " + order
+    # A nearby text match alone cannot establish the location of a theme park.
+    named_quality = "" if category else """
+        AND p.address GLOB '[0-9]*'
+        AND (' ' || p.tags || ' ') NOT LIKE '% amusement_park %'
+        AND (' ' || p.tags || ' ') NOT LIKE '% amusement_attraction %'
+    """
     rows = db.execute(
         f"""
         SELECT p.name, p.address, p.lat, p.lon
         FROM places_fts JOIN places AS p ON p.rowid = places_fts.rowid
         WHERE places_fts MATCH ? AND p.lat BETWEEN ? AND ? AND p.lon BETWEEN ? AND ?
+        {named_quality}
         ORDER BY {order}, p.name LIMIT 100
         """,
         (expression, south, north, west, east, lat, lat, lon, lon, scale),

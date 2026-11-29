@@ -39,3 +39,7 @@ class TripCategoryTests(TestCase):
             )
         self.assertEqual(cities.call_args.args[0], "Delray Beach")
         self.assertTrue(any("Atlantic Dunes" in place.name for place in results))
+
+    def test_unverified_amusement_park_is_not_a_named_fallback(self):
+        results = search_index(None, "Universal Studios and Islands of Adventure", 26.35, -80.1, [])
+        self.assertEqual(results, [])

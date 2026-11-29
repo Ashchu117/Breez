@@ -55,7 +55,7 @@ function readPlace(feature, houseNumber) {
   const address = [...new Set([street, area, props.state].filter((value) => value && value !== name))].join(", ");
   return {
     name, address, lat, lon, area: area || name,
-    houseNumber: number, street: props.street,
+    houseNumber: number, street: props.street, mappedType: props.osm_value,
     kind: number ? "address" : props.osm_key === "highway" ? "street" : undefined,
   };
 }
@@ -89,7 +89,7 @@ function mergePlaces(places) {
 export async function photonPlaces(query, bias, houseNumber, signal, options = {}) {
   const url = new URL(PHOTON_URL);
   url.search = new URLSearchParams({
-    q: query, limit: "12", lat: bias.lat, lon: bias.lon, zoom: "8",
+    q: query, limit: "12", ...(bias ? { lat: bias.lat, lon: bias.lon, zoom: "8" } : {}),
     bbox: floridaBounds.join(","), countrycode: "US", ...options,
   });
   const response = await fetch(url, { referrerPolicy: "no-referrer", signal });
@@ -236,6 +236,10 @@ async function namedPlaces(query, bias, signal) {
     if (signal.aborted) return [];
   }
 
+  return censusNamedPlaces(query, signal);
+}
+
+export async function censusNamedPlaces(query, signal) {
   const prefix = query.replace(/,?\s+(?:Florida|FL)$/i, "").trim().toUpperCase();
   if (prefix.length < 3 || !/^[\p{L}\p{N} '.-]+$/u.test(prefix)) return [];
   const where = "STATE='12' AND UPPER(BASENAME) LIKE '" + prefix.replaceAll("'", "''") + "%'";

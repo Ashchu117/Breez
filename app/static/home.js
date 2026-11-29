@@ -1,9 +1,9 @@
-import { createPlaceSearch, isPlace, searchPlaces } from "./places.js?v=12";
+import { createPlaceSearch, isPlace, searchPlaces } from "./places.js?v=13";
 import { floridaPoly, isInFlorida } from "./geography.js?v=1";
 import { startMap } from "./traffic.js?v=10";
 import { createFoodOrder, readFoodMission } from "./food-order.js?v=9";
 import { simulateMission } from "./simulation.js?v=3";
-import { findTripPlaces, tripCategoryName } from "./trip-places.js?v=7";
+import { findNamedTripPlaces, findTripPlaces, tripCategoryName } from "./trip-places.js?v=8";
 import { formatLocalInput, parseLocalInput, normalizeSchedule, estimateTripTimes, formatFlightDuration } from "./trip-schedule.js?v=2";
 
 const planTypes = {
@@ -405,8 +405,16 @@ async function submitTripAssist(message) {
       body: JSON.stringify({ message, previous: tripIntent, local_now: formatLocalInput(Date.now()) }),
       signal: AbortSignal.any([controller.signal, AbortSignal.timeout(22000)]),
     });
-    if (!response.ok) throw new Error("AI trip planning unavailable");
-    const intent = await response.json();
+    let intent;
+    if (response.ok) intent = await response.json();
+    else {
+      // A direct place name can still be looked up without an AI interpretation.
+      const direct = message.match(/^(?:take|fly|bring) me to (.+)$/i)?.[1];
+      if (!direct || tripIntent || /\b(?:closest|nearest|nearby|tomorrow|today|by|at)\b/i.test(direct)) {
+        throw new Error("AI trip planning unavailable");
+      }
+      intent = { destination: direct, category: null, city: null, follow_up: null };
+    }
     if (controller.signal.aborted || !dialog.open) return;
     tripIntent = intent;
     const requestedSchedule = normalizeSchedule({
@@ -439,11 +447,12 @@ async function submitTripAssist(message) {
     const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(21000)]);
     let places;
     try {
-      if (category || !/^\d/.test(destination)) {
+      if (category) {
         places = await findTripPlaces(category, city, destination, startingPoint, signal);
-      }
-      if (!category && !places?.length) {
+      } else if (/^\d/.test(destination)) {
         places = (await searchPlaces(destination, signal, startingPoint)).places.filter(place => place.kind !== "completion");
+      } else {
+        places = await findNamedTripPlaces(destination, city, startingPoint, signal);
       }
     } catch {
       if (!controller.signal.aborted) {
