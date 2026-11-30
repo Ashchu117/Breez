@@ -1,53 +1,64 @@
 # Breez
 
-Advanced Air Mobility System for Florida Poly Hackathon 2026.
+**Plan and simulate air-taxi trips and drone food deliveries across Florida.**
+
+[Try the live demo](https://breez.skysoft.us/) · [Interactive API](https://breez.skysoft.us/docs) · [API and data reference](docs/delivery-contracts.md)
+
+Breez is an Advanced Air Mobility prototype for the 2026 Florida Tech Showcase AI Hackathon. It helps people turn a trip or delivery request into a mapped route they can review. The interface puts possible airspace overlaps, estimated travel time, and the review decision together on one screen.
+
+## Try a trip or delivery
+
+- **Go somewhere.** Choose **Use AI** and use Florida Polytechnic University as your start. Try “Take me to a coffee shop near me tomorrow at 10 a.m.” Pick a result and select **Simulate trip route**. The planner supports a requested pickup time or arrival deadline.
+- **Order food.** Choose **Use AI** and use Florida Polytechnic University as your drop-off. Try “I'd like two Food item 1s from Wendy’s with Custom option 1.” Confirm the branch and cart, then select **Simulate delivery route**. The restaurants represent pickup locations and the menu uses demo items.
+- **Review a route.** For an airspace-overlap example, try a manual trip from Titusville to Cocoa Beach. If offered, select **Find a detour** to see another candidate. Select **Explain this route** for an AI briefing, then record **Approve for simulation** or **Hold**. Trip and order drafts can be saved in the current browser tab.
+
+## How it works
+
+1. **AI interprets the request.** The concierge extracts destinations, categories, timing, and order details into validated fields. It asks for missing information when needed. Users can also enter the details manually.
+2. **Breez finds places and computes routes.** Trip search ranks Florida results using a bundled SQLite index with category aliases, prefix and typo matching, and distance. Addresses and unindexed names can fall back to Photon and U.S. Census services. Restaurant lookup uses mapped chain locations with a small local fallback. The Python engine checks route geometry against a dated FAA snapshot, looks for a detour when applicable, and estimates travel time.
+3. **A person reviews the result.** The LLM explains the computed findings in plain language. The reviewer chooses whether to proceed with the simulation. The map displays regional aircraft for context.
+
+**Simulation scope.** Screening checks horizontal overlap with the FAA areas in the bundled snapshot. Estimated flight time assumes 40 mph and excludes takeoff, landing, and loading. Weather, terrain and flight altitude, current FAA notices, and live aircraft conflicts are outside the screening. Breez simulates planning and review. Real flight clearance, booking, payment, and dispatch are outside the prototype.
 
 ## Run locally
 
-Use Python 3.10 or later.
+Use Python 3.12 or later with SQLite FTS5 and trigram support. The Florida place index and FAA snapshot ship with the repository. Internet access is needed for map tiles, live traffic, external address lookups, and the optional AI provider.
 
-```powershell
-py -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
-.\.venv\Scripts\python.exe -m uvicorn main:app --reload
+```sh
+git clone https://github.com/Ashchu117/Breez.git
+cd Breez
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python -m uvicorn main:app
 ```
 
-Open http://127.0.0.1:8000 for the homepage or http://127.0.0.1:8000/docs for the API docs. The `/health` endpoint returns `{"status":"ok"}`.
+On Windows PowerShell, use `py -3 -m venv .venv` and replace `.venv/bin/python` with `.\.venv\Scripts\python.exe` in the remaining commands.
 
-## Project layout
+Open [the local app](http://127.0.0.1:8000/) or [the local API reference](http://127.0.0.1:8000/docs). The [health endpoint](http://127.0.0.1:8000/health) reports whether the app is running.
 
-- `main.py` creates the FastAPI app and registers routes and static files.
-- `app/routes.py` defines the homepage and health check. `app/air_traffic.py` serves the Lakeland aircraft snapshot.
-- `app/pages/` contains HTML pages and `app/static/` contains assets.
-- `requirements.txt` lists the Python dependencies.
+### Enable the AI concierge and briefings
 
-## Trip search and location
+Set these environment variables in the server process before starting Uvicorn, then restart the process if it is already running.
 
-When starting a trip or food order, choose **Use AI** or **Do it manually**, then pick a starting point or delivery drop-off. Choose Florida Polytechnic University, search by place or address, or use device location on HTTPS or localhost. Started plans use a Florida origin. Both starting-point and destination suggestions are filtered to Florida and biased toward a half-degree grid near the origin. Photon provides places, streets, and mapped address points. Numbered searches use the [U.S. Census Bureau’s TIGERweb roads](https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/Transportation/MapServer) to complete partially typed street names and the free public [U.S. Census Bureau Geocoder](https://geocoding.geo.census.gov/geocoder/Geocoding_Services_API.html) for address-range estimates. Breez sends these lookups in a POST body and does not persist the submitted query on its server. Deerfield Beach searches recognize Little Harbor Way and Northeast 11th Way as names for the same road. Straight-line search distances are calculated in the browser. Selecting a route simulation sends the chosen coordinates to Breez's backend for evaluation. Exact device coordinates are omitted from saved drafts. The boundary comes from the [U.S. Census Bureau’s generalized 2025 state layer](https://tigerweb.geo.census.gov/arcgis/rest/services/Generalized_ACS2025/State_County/MapServer/7).
+| Variable | Value |
+| --- | --- |
+| `OPENROUTER_API_KEY` | Your own OpenRouter API key with access to the configured model. Set it through your shell or secret manager. |
+| `BREEZ_CONCIERGE_STATE_DIR` | An absolute path to an existing writable directory outside the checkout. Breez uses this directory for a SQLite request counter. |
 
-[Photon](https://github.com/komoot/photon#license) is Apache-2.0 and supplies native search-as-you-type for places and mapped addresses. Its OpenStreetMap data is commercially reusable under ODbL, with attribution and applicable share-alike obligations. The [komoot demo instance](https://github.com/komoot/photon#demo-server) allows reasonable project traffic and can throttle requests. U.S. Census road and address-range APIs supplement its coverage, and the [TIGERweb places API](https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/Places_CouSub_ConCity_SubMCD/MapServer) can suggest Florida cities and census-designated places when Photon has no results. [Census public data policy](https://www.census.gov/about/policies/open-gov.html) Results preserve distinct branches. The two [LoveBird locations](https://www.lovebirdeats.com/) are provided locally because the demo index only returns the Lakeland branch. The Winter Haven coordinate is a [U.S. Census Geocoder](https://geocoding.geo.census.gov/geocoder/) address estimate.
+Manual planning and route simulation work without the AI configuration. Use public landmarks or the campus preset when trying the demo. Keep credentials in the server environment and out of screenshots, recordings, and source control.
 
-## Food order demo
+### Run the tests
 
-Choose **Order food** and set a Florida drop-off. Describe your order in the AI flow or browse McDonald’s, Wendy’s, and Burger King manually. Browse the mock menu, customize placeholder items, and review and save the order draft. The map marks the restaurant pickup and delivery drop-off. Checkout and restaurant integrations are outside the demo.
+```sh
+.venv/bin/python -m unittest discover -s tests
+```
 
-Restaurant search uses Photon’s OpenStreetMap fast-food data through the same public demo service as place search. It filters results by chain and the Florida boundary. Local fallback addresses are from the [McDonald’s](https://www.mcdonalds.com/us/en-us/restaurant-directory/florida/lakeland.html), [Wendy’s](https://locations.wendys.com/united-states/fl/lakeland), and [Burger King](https://www.bk.com/store-locator) locators with Census address estimates. Search coverage depends on mapped branches.
+The suite covers trip intent, place ranking against the bundled Florida index, route simulation and briefings, and aircraft feed behavior.
 
-**Trip destination search** runs locally against a bounded, Florida-only SQLite index built from [Overture Places](https://docs.overturemaps.org/guides/places/), [Florida DEP public beach access](https://floridadep.gov/rcp/coastal-access-guide/content/florida-coastal-access-guide), [Census place boundaries](https://tigerweb.geo.census.gov/tigerwebmain/TIGERweb_geography_details.html), and selected mapped landmark pins. The [source licensing and attribution terms](https://docs.overturemaps.org/attribution/) apply to the bundled data. Exact names, categories and aliases are searched with SQLite FTS5, and a trigram index supports misspellings. Breez uses Photon and Census geocoding as secondary lookups for addresses or unindexed names. Category searches use the local data, including city boundaries. Coordinates are rounded to four decimals and sent to Breez in the request body for ranking. The AI concierge itself still uses the configured model provider.
+## Code and data
 
-The compressed index ships with the repository. A worker streams it to a temporary file on first use and opens read-only connections with a 4 MiB SQLite page cache per request and a bounded number of concurrent lookups. The build runs separately from Uvicorn. To refresh it, install DuckDB and run `python scripts/build_florida_places.py` on a build machine with network access and space for the staging database. Run `python -m unittest discover -s tests` to check both the ranking code and the bundled data.
+- **Application** — FastAPI and Python in [`app/`](app/), with the browser UI in [`app/static/`](app/static/).
+- **Map and search** — MapLibre GL JS, OpenFreeMap, OpenMapTiles, OpenStreetMap contributors, Overture Maps, Florida DEP, and the U.S. Census Bureau.
+- **Airspace and traffic** — Published FAA airspace data powers route screening. The adsb.lol aircraft feed is best-effort and the UI reports stale or unavailable data.
 
-The delivery draft contains a restaurant pickup, drop-off, items, custom options, quantities, and timing. Choose **Describe your order with AI** to populate this draft from plain language and answer follow-up questions. After simulating a route, choose **Explain this route** for an AI briefing, then record **Approve for simulation** or **Hold**. The decision applies to the displayed candidate for the current review. Exact device coordinates are omitted from saved tab drafts.
-
-## Concierge and route simulation
-
-See the [delivery contracts](docs/delivery-contracts.md) for demo steps, API endpoints, and the scope of the FAA snapshot check.
-
-## Homepage data and licensing
-
-Guests can browse the map and draft a trip or delivery. Each home action starts a fresh plan. Multiple trip and delivery drafts stay in the current browser tab and survive a reload when tab storage is available. **Save trip draft** and **Save order draft** on the route preview remember the selected direct route or detour. Reopening checks it against the current FAA snapshot. Breez asks for the trip start or delivery drop-off again when the draft used device location. Booking and checkout will require sign-in once those flows are implemented.
-
-- [MapLibre GL JS](https://github.com/maplibre/maplibre-gl-js/blob/main/LICENSE.txt) uses the BSD 3-Clause license. The homepage loads a pinned build.
-- [OpenFreeMap](https://openfreemap.org/) allows commercial use of its public map service. The map credits OpenFreeMap, OpenMapTiles, and [OpenStreetMap contributors](https://www.openstreetmap.org/copyright). The underlying OpenStreetMap data is licensed under the ODbL.
-- FAA airspace screening uses published FAA National Security UAS Flight Restrictions and prohibited/restricted Special Use Airspace. The route results show the date of the Florida-area snapshot. [FAA data sources and refresh instructions](docs/delivery-contracts.md#run-a-route-simulation)
-- [adsb.lol](https://www.adsb.lol/docs/open-data/api) publishes aircraft data under [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). Preserve attribution and observe the share-alike terms for any publicly used adaptations of the database. The unauthenticated service is best-effort and has a per-IP quota. Breez refreshes each half-degree Florida traffic region every four minutes per Uvicorn worker and retries temporary failures after 30 seconds, subject to the provider’s rate-limit backoff. It keeps the last successful snapshot in memory for up to 15 minutes and labels it as delayed when a refresh fails. The route simulator uses the FAA snapshot independently of the aircraft feed. Each worker budgets 450 requests per UTC day. The map reloads the feed when an accepted starting point changes. Account for shared egress and all workers when checking the quota.
+Breez's original code and documentation are available under the [MIT License](LICENSE). Third-party datasets and services retain their own terms. See the [API and data reference](docs/delivery-contracts.md#data-sources-and-attribution) for source links and refresh instructions.

@@ -1,29 +1,34 @@
-# Breez delivery contracts
+# Breez API and data reference
 
-## Try Breez
-
-For local setup, follow the [README](../README.md#run-locally). To enable the AI features, set `OPENROUTER_API_KEY` and set `BREEZ_CONCIERGE_STATE_DIR` to a writable directory outside the checkout before starting Uvicorn. Keep your API key out of source control. Manual planning and route simulation work without AI credentials.
-
-In the app, choose **Order food**, pick **Use AI** or **Do it manually**, and set a Florida drop-off. The AI flow can fill the order from plain language and ask for missing details. The manual flow lets you select a restaurant and mock menu items. Confirm the branch and review the cart before simulating a route.
-
-## API
-
-Open the running app's `/docs` page for the interactive API reference. The request and response models are defined in [app/mission_contracts.py](../app/mission_contracts.py).
+For installation, AI configuration, and a judge-friendly walkthrough, see the [README](../README.md). The [interactive API reference](https://breez.skysoft.us/docs) documents the request and response schemas.
 
 | Endpoint | Purpose |
 | --- | --- |
-| `POST /api/concierge` | Extract order details from a message and any previous answers. |
-| `POST /api/route-simulation` | Screen a confirmed trip or delivery and return map points, distance, overlap findings, and an estimated travel time if the route passes the check. |
-| `POST /api/route-alternative` | Find a detour for a confirmed trip or delivery. Returns `null` if no detour is found. |
-| `POST /api/route-briefing` | Explain the computed results for the selected candidate. The briefing prompt uses the computed screening outcome, intersecting area names, distance, and estimated time. |
+| `GET /health` | Check application availability. |
+| `POST /api/trip-assist` | Extract trip intent and schedule, or ask a follow-up question. |
+| `POST /api/concierge` | Extract an order draft from a message and previous answers. |
+| `POST /api/place-suggestions` | Return Florida place suggestions for typeahead. |
+| `POST /api/trip-places` | Resolve a named or category-based destination. |
+| `POST /api/address-search` | Look up Florida street and address suggestions. |
+| `POST /api/route-simulation` | Calculate a simulated route and check horizontal overlap with the FAA snapshot. |
+| `POST /api/route-alternative` | Find a simulated detour or return `null` if none is found. |
+| `POST /api/route-briefing` | Explain the computed findings for the selected route. |
+| `GET /api/air-traffic` | Return regional aircraft observations and their freshness. |
 
-## Run a route simulation
+The browser keeps drafts in tab storage. Drafts omit exact device coordinates. Reopening a route draft runs the check against the available FAA snapshot. AI requests are sent to OpenRouter, and external lookups may send search inputs to the relevant data provider.
 
-For a delivery example, choose Florida Polytechnic University as the drop-off and the Wendy's at 3929 S Florida Ave in Lakeland as the pickup. For an airspace-overlap example, try a trip from Titusville to Cocoa Beach.
+## Data sources and attribution
 
-Breez checks horizontal overlap with a dated FAA snapshot. Estimated travel time assumes a constant 40 mph and excludes takeoff, landing, and loading. **Explain this route** summarizes the results. Reviewers can select **Hold** or approve a candidate for simulation after it passes the overlap check. The live aircraft overlay provides map context. Weather, altitude, activation schedules, live aircraft conflicts, and current flight restrictions are outside the simulation's scope.
+| Data | Sources and terms |
+| --- | --- |
+| Florida place index | [Overture Maps Foundation Places](https://docs.overturemaps.org/guides/places/) and its [source attribution and license terms](https://docs.overturemaps.org/attribution/#places), [Florida DEP Coastal Access Guide](https://floridadep.gov/rcp/coastal-access-guide/content/florida-coastal-access-guide), [U.S. Census TIGERweb](https://tigerweb.geo.census.gov/tigerwebmain/TIGERweb_geography_details.html), and selected mapped landmarks from [OpenStreetMap contributors](https://www.openstreetmap.org/copyright). |
+| Base map | [MapLibre GL JS](https://github.com/maplibre/maplibre-gl-js/blob/main/LICENSE.txt) (BSD 3-Clause), [OpenFreeMap](https://openfreemap.org/), [OpenMapTiles](https://openmaptiles.org/), and [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) (ODbL). |
+| Address and place fallback | [Photon](https://github.com/komoot/photon) (Apache 2.0 software, OpenStreetMap data under ODbL), [U.S. Census Geocoder](https://geocoding.geo.census.gov/geocoder/Geocoding_Services_API.html), and [TIGERweb roads](https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/Transportation/MapServer). |
+| Restaurant branch references | [McDonald’s](https://www.mcdonalds.com/us/en-us/restaurant-directory/florida/lakeland.html), [Wendy’s](https://locations.wendys.com/united-states/fl/lakeland), [Burger King](https://www.bk.com/store-locator), and [LoveBird](https://www.lovebirdeats.com/). |
+| FAA airspace | [National Security UAS Flight Restrictions](https://udds-faa.opendata.arcgis.com/datasets/0270b9d8a5d34217856cc03aaf833309_0) and [Special Use Airspace](https://adds-faa.opendata.arcgis.com/datasets/dd0d1b726e504137ab3c41b21835d05b_0). Breez’s Special Use Airspace screening uses prohibited and restricted areas. |
+| Aircraft observations | [adsb.lol](https://www.adsb.lol/docs/open-data/api) under [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). Aircraft positions provide map context. |
 
-- [FAA National Security UAS Flight Restrictions](https://udds-faa.opendata.arcgis.com/datasets/0270b9d8a5d34217856cc03aaf833309_0)
-- [FAA Special Use Airspace](https://adds-faa.opendata.arcgis.com/datasets/dd0d1b726e504137ab3c41b21835d05b_0)
+## Refresh the bundled data
 
-The repository refreshes the bundled FAA snapshot weekly. To refresh it manually, run `python scripts/update_faa_airspace.py` from the repo root. Breez reloads the snapshot when the file changes.
+- **FAA snapshot.** The repository workflow refreshes it weekly. To refresh manually, run `python scripts/update_faa_airspace.py` from the repository root.
+- **Florida place index.** Install DuckDB and run `python scripts/build_florida_places.py` on a build machine with network access and space for staging. The application uses the resulting compressed index on disk and does not need DuckDB at runtime.
