@@ -87,7 +87,7 @@ a { color: inherit; }
   font-style: normal;
 }
 
-.planner-description { max-width: 31ch; margin: 0 0 1.6rem; color: var(--muted); line-height: 1.45; }
+.planner-description { max-width: 31ch; margin: 0 0 1.6rem; padding-top: 10px; color: var(--muted); line-height: 1.45; }
 
 .choices {
   display: grid;
