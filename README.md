@@ -2,27 +2,38 @@
 
 **Plan and simulate air-taxi trips and drone food deliveries across Florida.**
 
-[Try the live demo](https://breez.skysoft.us/) · [Interactive API](https://breez.skysoft.us/docs) · [API and data reference](docs/delivery-contracts.md)
+[Live demo](https://breez.skysoft.us/) · [Interactive API](https://breez.skysoft.us/docs) · [API and data reference](docs/delivery-contracts.md)
 
-Breez is an Advanced Air Mobility prototype for the 2026 Florida Tech Showcase AI Hackathon. It helps people turn a trip or delivery request into a mapped route they can review. The interface puts possible airspace overlaps, estimated travel time, and the review decision together on one screen.
+Breez is an Advanced Air Mobility prototype for the 2026 Florida Tech Showcase AI Hackathon. It gives someone planning a trip or delivery a way to describe what they want, compare simulated routes, and see the conditions that affect each route before making a review decision.
 
-## Try a trip or delivery
+![Simulated Hawk flight from Florida Polytechnic University to Lakeland, with the route, surrounding aircraft, and playback controls visible.](docs/breez-demo.png)
 
-- **Go somewhere.** Choose **Use AI** and use Florida Polytechnic University as your start. Try “Take me to a coffee shop near me tomorrow at 10 a.m.” Pick a result and select **Simulate trip route**. The planner supports a requested pickup time or arrival deadline.
-- **Order food.** Choose **Use AI** and use Florida Polytechnic University as your drop-off. Try “I'd like two Baconators from Wendy’s, no mayo, within one hour.” Confirm the branch and cart, then select **Simulate delivery route**. The three featured dishes per chain are for demo orders.
-- **Review and replay a route.** For an airspace-overlap example, try a manual trip from Titusville to Cocoa Beach. If offered, select **Find a detour** to see another candidate. Select **Explain this route** for an AI briefing. **Approve for simulation** starts flight playback at 1×. Use the slider to speed it up to 100×. You can pause, reset, replay, or select **Hold** to stop the run until you approve it again.
+## Try the demo
 
-## How it works
+1. **Plan a trip with AI.** Pick a drone, choose **Go somewhere → Use AI**, and start at **Florida Polytechnic University**. Try “Take me to the closest coffee shop tomorrow at 10 a.m.” Pick a destination and select **Simulate trip route**. Trip planning supports both a requested pickup time and an arrival deadline.
+2. **Review and fly.** Compare the route and estimated times with the weather, aircraft reports, simulated drone paths, and FAA notices. Select **Explain this route** for a plain-English briefing. When the candidate is eligible, **Approve for simulation** starts playback. Use the speed slider to accelerate the run and the controls to pause, reset, or replay.
+3. **Try a published airspace overlap.** Plan a manual trip from Titusville to Cocoa Beach. The route view shows the overlapping area and the affected segment. Use **Find a detour** to look for another candidate.
+4. **Try a food delivery.** Choose **Order food → Use AI**, set Florida Polytechnic University as the drop-off, and try “I’d like two Baconators from Wendy’s, no mayo, within one hour.” Confirm the restaurant and cart, then select **Simulate delivery route**. Menus and orders are for demonstration.
 
-1. **AI interprets the request.** The concierge extracts destinations, categories, timing, and order details into validated fields. It asks for missing information when needed. Users can also enter the details manually.
-2. **Breez finds places and computes routes.** Trip search ranks Florida results using a bundled SQLite index with category aliases, prefix and typo matching, and distance. Addresses and unindexed names can fall back to Photon and U.S. Census services. Restaurant lookup uses mapped chain locations with a small local fallback. The Python engine checks route geometry against a dated FAA snapshot, looks for a detour when applicable, and estimates travel time.
-3. **A person reviews the result.** The LLM explains computed findings, including the forecast and selected flight level when available. The map shows observed aircraft and 160 simulated drones, with clusters that expand as you zoom in. Route review shows aircraft-feed freshness, intersecting simulated drone paths, sampled weather and elevations, listed obstacles, and mapped FAA temporary restrictions.
+## What AI does
 
-**Simulation scope.** Breez checks horizontal overlap against a bundled FAA snapshot and compares mapped TFR notices with the planned window. It uses observed aircraft positions for proximity and simulated drone tracks for timed encounters at different flight levels. Forecast and terrain samples, published obstacle records, and mapped TFRs have coverage limits. Estimated flight time uses the selected drone’s simulated cruise speed (Basic 40 mph, Hawk 65 mph, Phoenix 90 mph) and excludes takeoff, landing, and loading. Breez simulates planning and review. Real flight clearance, booking, payment, and dispatch are outside the prototype.
+The concierge translates natural language into validated trip or delivery fields, such as destination type, timing, restaurant, item quantity, and customizations. It asks for missing details and hands off to Florida place search or the delivery flow. On the route screen, it uses the computed findings to explain the route, forecast, and selected flight level. Python determines the route geometry, time estimates, and screening results. The reviewer decides whether to run the simulation.
+
+## What you can review
+
+| Feature | What the demo shows |
+| --- | --- |
+| Route candidates | A direct path, overlaps with the bundled FAA airspace snapshot, and a detour when one can be found. Breez can also look for a detour when the current path has no usable tested flight level. |
+| Drone choice and scheduling | Basic (40 mph), Hawk (65 mph), and Phoenix (90 mph) use different simulated cruise speeds for ETAs and playback. Saved trip and delivery drafts retain their drone model in the current tab. |
+| Traffic | Statewide aircraft observations with feed freshness and coverage, plus 160 simulated drones. The map clusters aircraft and drones as you zoom out and highlights simulated paths that cross your route. |
+| Conditions along the route | Sampled wind, visibility, precipitation, and thunderstorms for the planned window. The flight-level review considers timed simulated-drone encounters, listed structures, and the vertical limits of crossed published airspace where interpretable. Mapped FAA temporary restrictions are compared with the travel window. |
+| Flight playback | Client-side animation traces the selected route and shows distance and time remaining, groundspeed, and simulated takeoff and landing. |
+
+**Simulation limits.** Published airspace overlaps block candidates in the horizontal screening. Real aircraft observations indicate proximity to the path and have coverage and freshness limits. Weather and terrain are sampled, the obstacle dataset covers listed structures, and the notices check covers mapped temporary restrictions. Cruise estimates exclude takeoff, landing, and loading. Approval runs a visualization only. Breez is for demonstrations and does not provide flight clearance, bookings, payment, or dispatch.
 
 ## Run locally
 
-Use Python 3.12 or later with SQLite FTS5 and trigram support. The Florida place index and FAA snapshot ship with the repository. Internet access is needed for map tiles, live traffic, external address lookups, and the optional AI provider.
+Use Python 3.12 or later with SQLite FTS5 and trigram support. The Florida place index and FAA snapshots ship with the repository. Internet access provides map tiles, live feeds, and external lookups. The local Florida search, manual planning, and route simulation can run without an AI key.
 
 ```sh
 git clone https://github.com/Ashchu117/Breez.git
@@ -32,35 +43,35 @@ python3 -m venv .venv
 .venv/bin/python -m uvicorn main:app
 ```
 
-On Windows PowerShell, use `py -3 -m venv .venv` and replace `.venv/bin/python` with `.\.venv\Scripts\python.exe` in the remaining commands.
+On Windows PowerShell, use `py -3 -m venv .venv` and replace `.venv/bin/python` with `.\.venv\Scripts\python.exe`.
 
-Open [the local app](http://127.0.0.1:8000/) or [the local API reference](http://127.0.0.1:8000/docs). The [health endpoint](http://127.0.0.1:8000/health) reports whether the app is running.
+Open the [local app](http://127.0.0.1:8000/), [API reference](http://127.0.0.1:8000/docs), or [health endpoint](http://127.0.0.1:8000/health).
 
-### Enable the AI concierge and briefings
+### Enable AI locally
 
-Set these environment variables in the server process before starting Uvicorn, then restart the process if it is already running.
+Before starting Uvicorn, set `OPENROUTER_API_KEY` in the server environment to your own key with access to the model configured in [`app/concierge.py`](app/concierge.py). Set `BREEZ_CONCIERGE_STATE_DIR` to an existing writable directory outside the checkout. Breez keeps its SQLite request counter there.
 
-| Variable | Value |
-| --- | --- |
-| `OPENROUTER_API_KEY` | Your own OpenRouter API key with access to the configured model. Set it through your shell or secret manager. |
-| `BREEZ_CONCIERGE_STATE_DIR` | An absolute path to an existing writable directory outside the checkout. Breez uses this directory for a SQLite request counter. |
+For example, in PowerShell 7, run the following in the terminal where you’ll start Uvicorn. The key prompt masks what you type.
 
-Manual planning and route simulation work without the AI configuration. Use public landmarks or the campus preset when trying the demo. Keep credentials in the server environment and out of screenshots, recordings, and source control.
+```powershell
+$env:BREEZ_CONCIERGE_STATE_DIR = Join-Path $env:LOCALAPPDATA 'Breez'
+New-Item -ItemType Directory -Force -Path $env:BREEZ_CONCIERGE_STATE_DIR | Out-Null
+$env:OPENROUTER_API_KEY = Read-Host 'OpenRouter API key' -MaskInput
+```
+
+Use public places such as the campus preset in the demo and keep credentials in the server environment.
 
 ### Run the tests
 
 ```sh
 .venv/bin/python -m unittest discover -s tests
+node --test tests/flight-playback.test.mjs
 ```
 
-The suite covers trip intent, place ranking against the bundled Florida index, route simulation and briefings, and aircraft feed behavior.
+The JavaScript tests use Node.js 22 or later. The suites cover trip intent, Florida place search, route and detour estimates, route review and briefings, traffic and forecast handling, and playback behavior.
 
-Run `node --test tests/flight-playback.test.mjs` with Node.js 22 or later to test the client-side flight playback.
+## Source and attribution
 
-## Code and data
+The [FastAPI application](main.py) serves the [browser UI](app/static/) and Python route and search logic in [`app/`](app/). The [API and data reference](docs/delivery-contracts.md) lists source attribution, data coverage, and snapshot refresh instructions.
 
-- **Application** — FastAPI and Python in [`app/`](app/), with the browser UI in [`app/static/`](app/static/).
-- **Map and search** — MapLibre GL JS, OpenFreeMap, OpenMapTiles, OpenStreetMap contributors, Overture Maps, Florida DEP, and the U.S. Census Bureau.
-- **Airspace, weather, and traffic** — Published FAA airspace, TFRs, and obstacles, NWS gridded forecasts, and the best-effort adsb.lol aircraft feed. The route view shows where coverage or timing is incomplete.
-
-Breez's original code and documentation are available under the [MIT License](LICENSE). Third-party datasets and services retain their own terms. See the [API and data reference](docs/delivery-contracts.md#data-sources-and-attribution) for source links and refresh instructions.
+Breez’s original code and documentation are available under the [MIT License](LICENSE). Third-party datasets, services, and trademarks retain their respective terms and ownership.
