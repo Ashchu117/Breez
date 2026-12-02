@@ -526,8 +526,11 @@ dialog input { display: block; width: 100%; margin-top: 0.5rem; padding: 0.7rem;
 .flight-metrics dt { color: var(--muted); font-size: 0.69rem; }
 .flight-metrics dd { margin: 0.1rem 0 0; font-weight: 650; }
 .flight-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem; margin-top: 0.4rem; }
-.flight-controls button, .flight-controls select { min-height: 2rem; font-size: 0.75rem; }
-.flight-controls select { color: inherit; background: var(--ink); border: 1px solid var(--border); border-radius: 0.35rem; }
+.flight-controls button { min-height: 2rem; font-size: 0.75rem; }
+.flight-speed { display: flex; flex: 1 0 100%; align-items: center; gap: 0.45rem; }
+.flight-speed label { white-space: nowrap; }
+.flight-speed input { flex: 1; min-width: 0; height: 1.4rem; margin: 0; accent-color: var(--accent); }
+.flight-speed output { min-width: 3ch; text-align: right; font-variant-numeric: tabular-nums; }
 .flight-controls button:disabled { opacity: 0.55; cursor: default; }
 .flight-marker {
   display: grid; place-items: center; width: 1.65rem; height: 1.65rem;

@@ -1,6 +1,7 @@
 import { distanceMiles } from "./places.js?v=16";
 
-const DEMO_SECONDS = 22;
+export const MAX_PLAYBACK_SPEED = 100;
+const MAX_CLIMB_OR_DESCENT_MS = 60_000;
 const DEG = Math.PI / 180;
 
 function projectedLat(lat) {
@@ -32,11 +33,12 @@ function pointAt(path, progress) {
   return { position, flown: progress > 0 ? [...path.coordinates.slice(0, end), position] : [] };
 }
 
-export function flightStatus(state, progress) {
+function flightStatus(state, progress, ramp) {
   if (state === "held") return "On hold";
   if (state === "paused" || state === "ready") return progress ? "Paused" : "Ready at the start";
   if (state === "complete") return "Simulation complete";
-  if (progress < .08) return "Leaving the start";
+  if (progress < ramp) return "Taking off";
+  if (progress >= 1 - ramp) return "Landing";
   if (progress >= .88) return "Approaching the destination";
   if (progress >= .45 && progress < .55) return "Halfway there";
   return "In flight";
@@ -47,10 +49,11 @@ export function createFlightRun(result) {
   const path = routePath(result.points);
   if (path.coordinates.length < 2) return null;
   const duration = result.eta_minutes * 60_000;
+  const ramp = Math.min(0.1, MAX_CLIMB_OR_DESCENT_MS / duration);
   let state = "ready";
   let elapsed = 0;
   let lastTick = 0;
-  let speed = Math.max(1, duration / (DEMO_SECONDS * 1000));
+  let speed = 1;
 
   function advance(now) {
     if (state !== "running") return;
@@ -93,17 +96,19 @@ export function createFlightRun(result) {
       start(now);
     },
     setSpeed(value, now) {
-      if (!["demo", "1", "5", "10"].includes(value)) return;
+      if (!Number.isInteger(value) || value < 1 || value > MAX_PLAYBACK_SPEED) return;
       advance(now);
-      speed = value === "demo" ? Math.max(1, duration / (DEMO_SECONDS * 1000)) : Number(value);
+      speed = value;
     },
     sample(now) {
       advance(now);
       const progress = elapsed / duration;
+      const climb = Math.min(1, progress / ramp, (1 - progress) / ramp);
       return {
-        state, progress, status: flightStatus(state, progress), ...pointAt(path, progress),
+        state, progress, status: flightStatus(state, progress, ramp), ...pointAt(path, progress),
         distanceRemaining: result.distance_miles * (1 - progress), minutesRemaining: (duration - elapsed) / 60_000,
         groundspeed: state === "running" ? result.assumed_speed_mph : 0,
+        altitudeFraction: climb * climb * (3 - 2 * climb),
       };
     },
   };

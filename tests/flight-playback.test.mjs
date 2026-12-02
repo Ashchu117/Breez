@@ -10,7 +10,7 @@ const route = {
   points: [{ lat: 28, lon: -82 }, { lat: 28.1, lon: -82 }, { lat: 28.1, lon: -81.9 }],
 };
 
-test("approval is required and demo playback follows the candidate to completion", () => {
+test("approval starts at 1× and playback follows the candidate to completion", () => {
   assert.equal(createFlightRun({ ...route, status: "blocked" }), null);
   const run = createFlightRun(route);
   run.reset();
@@ -18,12 +18,13 @@ test("approval is required and demo playback follows the candidate to completion
   assert.equal(run.sample(9000).state, "ready");
   run.approve(9000);
   assert.deepEqual(run.sample(9000).position, [-82, 28]);
-  assert.equal(run.sample(9001).status, "Leaving the start");
-  assert.equal(run.sample(20000).status, "Halfway there");
-  const arriving = run.sample(30000);
+  assert.equal(run.sample(9001).status, "Taking off");
+  assert.equal(run.sample(69_000).minutesRemaining, 39);
+  assert.equal(run.sample(1_209_000).status, "Halfway there");
+  const arriving = run.sample(2_169_000);
   assert.equal(arriving.status, "Approaching the destination");
   assert.deepEqual(arriving.flown[1], [-82, 28.1]);
-  const finished = run.sample(31500);
+  const finished = run.sample(2_409_000);
   assert.equal(finished.status, "Simulation complete");
   assert.equal(finished.distanceRemaining, 0);
   assert.equal(finished.minutesRemaining, 0);
@@ -33,10 +34,9 @@ test("approval is required and demo playback follows the candidate to completion
 
 test("changing speed, pausing and holding preserve elapsed flight progress", () => {
   const run = createFlightRun(route);
-  run.setSpeed("1", 0);
   run.approve(0);
   assert.equal(run.sample(60_000).minutesRemaining, 39);
-  run.setSpeed("5", 60_000);
+  run.setSpeed(5, 60_000);
   run.pause(120_000);
   assert.equal(run.sample(400_000).minutesRemaining, 34);
   run.resume(400_000);
@@ -53,8 +53,9 @@ test("changing speed, pausing and holding preserve elapsed flight progress", () 
 
 test("reset clears the flown part and replay starts over without a new route", () => {
   const run = createFlightRun(route);
+  run.setSpeed(100, 0);
   run.approve(0);
-  assert.equal(run.sample(23_000).state, "complete");
+  assert.equal(run.sample(24_000).state, "complete");
   run.replay(25_000);
   assert.equal(run.sample(25_001).state, "running");
   run.reset();
@@ -66,4 +67,19 @@ test("reset clears the flown part and replay starts over without a new route", (
   run.reset();
   run.resume(38_000);
   assert.equal(run.sample(38_000).state, "held");
+});
+
+test("altitude rises from zero, holds in cruise and returns to zero when landed", () => {
+  const run = createFlightRun(route);
+  run.approve(0);
+  assert.equal(run.sample(0).altitudeFraction, 0);
+  assert.equal(run.sample(30_000).altitudeFraction, 0.5);
+  run.pause(30_000);
+  assert.equal(run.sample(55_000).altitudeFraction, 0.5);
+  run.resume(55_000);
+  assert.equal(run.sample(85_000).altitudeFraction, 1);
+  const landing = run.sample(2_395_000);
+  assert.equal(landing.status, "Landing");
+  assert.ok(Math.abs(landing.altitudeFraction - 0.5) < 1e-10);
+  assert.equal(run.sample(2_425_000).altitudeFraction, 0);
 });

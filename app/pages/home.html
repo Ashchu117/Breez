@@ -9,10 +9,10 @@
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@5.12.0/dist/maplibre-gl.css"
         integrity="sha384-mnM9NG1099tBMNxdDQNDKIxYcn/fmqQXFJvbT5l1MsrWvzfxBEffceBsw75/cW2R" crossorigin="anonymous">
   <link rel="icon" href="/static/breez-favicon.ico" type="image/x-icon">
-  <link rel="stylesheet" href="/static/breez.css?v=32">
+  <link rel="stylesheet" href="/static/breez.css?v=33">
   <script defer src="https://cdn.jsdelivr.net/npm/maplibre-gl@5.12.0/dist/maplibre-gl.js"
           integrity="sha384-7+0QVD3+GoeOjaW35yTmpj0FR1K45ugw4ZUY0qEFomHSmAude6e9nB6/Xy5aPnzQ" crossorigin="anonymous"></script>
-  <script type="module" src="/static/home.js?v=43"></script>
+  <script type="module" src="/static/home.js?v=44"></script>
 </head>
 <body>
   <header class="site-header">
@@ -92,13 +92,11 @@
         </dl>
         <p id="flight-hud-note"></p>
         <div class="flight-controls">
-          <label for="flight-playback-speed">Playback</label>
-          <select id="flight-playback-speed">
-            <option value="demo">Demo</option>
-            <option value="1">1×</option>
-            <option value="5">5×</option>
-            <option value="10">10×</option>
-          </select>
+          <div class="flight-speed">
+            <label for="flight-playback-speed">Playback speed</label>
+            <input type="range" id="flight-playback-speed" min="1" max="100" step="1" value="1" aria-valuetext="1×">
+            <output id="flight-speed-value" for="flight-playback-speed" aria-live="off">1×</output>
+          </div>
           <button type="button" class="text-button" id="flight-play-pause">Pause</button>
           <button type="button" class="text-button" id="flight-reset">Reset</button>
         </div>
@@ -313,6 +311,7 @@
       <p class="form-note" id="food-dropoff"></p>
       <button class="save" id="open-concierge" type="button">Describe your order with AI</button>
       <ul class="food-choices" id="supported-chains" aria-label="Browse supported chains"></ul>
+      <p class="form-note">Breez is an independent hackathon project. McDonald’s, Wendy’s, and Burger King do not sponsor, endorse, or partner with Breez. Their names and trademarks belong to their respective owners and identify restaurants in the simulation. Breez does not place real orders.</p>
     </section>
     <form id="concierge-form" data-food-step="concierge" hidden>
       <p class="form-note">Tell Breez the chain, what you want, and when. Use public places in your message.</p>

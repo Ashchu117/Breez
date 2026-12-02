@@ -1,4 +1,4 @@
-import { createFlightRun } from "./flight-playback.js?v=1";
+import { createFlightRun, MAX_PLAYBACK_SPEED } from "./flight-playback.js?v=2";
 import { distanceMiles } from "./places.js?v=16";
 import { formatFlightDuration } from "./trip-schedule.js?v=2";
 
@@ -34,6 +34,8 @@ export function createFlightHud(draw, onStatus) {
   const level = document.querySelector("#flight-hud-level");
   const note = document.querySelector("#flight-hud-note");
   const speed = document.querySelector("#flight-playback-speed");
+  const multiplier = document.querySelector("#flight-speed-value");
+  speed.max = MAX_PLAYBACK_SPEED;
   const play = document.querySelector("#flight-play-pause");
   const reset = document.querySelector("#flight-reset");
   const finishedKey = document.querySelector("#route-flown-key");
@@ -61,7 +63,9 @@ export function createFlightHud(draw, onStatus) {
     setText(remaining, timeRemaining(frame.minutesRemaining));
     setText(speedValue, frame.groundspeed + " mph");
     const height = context?.altitude?.selected_agl_ft;
-    setText(level, Number.isFinite(height) ? height + " ft above ground" : "Unavailable");
+    const altitude = frame.altitudeFraction === 0 ? 0 :
+      Number.isFinite(height) ? Math.round(height * frame.altitudeFraction) : null;
+    setText(level, altitude === null ? "Unavailable" : altitude + " ft above ground");
     if (now - lastNote >= 250 || frame.state !== "running" || lastNote === -1) {
       setText(note, routeNote(context, frame));
       lastNote = now;
@@ -103,9 +107,16 @@ export function createFlightHud(draw, onStatus) {
     run.reset();
     refresh();
   });
-  speed.addEventListener("change", () => {
+  function showSpeed() {
+    const label = speed.value + "×";
+    multiplier.textContent = label;
+    speed.setAttribute("aria-valuetext", label);
+  }
+
+  speed.addEventListener("input", () => {
     if (!run) return;
-    run.setSpeed(speed.value, performance.now());
+    run.setSpeed(speed.valueAsNumber, performance.now());
+    showSpeed();
     refresh();
   });
   document.addEventListener("visibilitychange", () => {
@@ -124,7 +135,8 @@ export function createFlightHud(draw, onStatus) {
       context = undefined;
       lastNote = -1;
       status.textContent = "";
-      speed.value = "demo";
+      speed.value = "1";
+      showSpeed();
       hud.hidden = true;
       finishedKey.hidden = true;
       draw(null);

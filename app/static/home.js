@@ -1,7 +1,7 @@
 import { createPlaceSearch, isPlace, searchPlaces } from "./places.js?v=16";
 import { floridaPoly, isInFlorida } from "./geography.js?v=1";
 import { startMap } from "./traffic.js?v=13";
-import { createFlightHud } from "./flight-hud.js?v=1";
+import { createFlightHud } from "./flight-hud.js?v=2";
 import { createFoodOrder, readFoodMission } from "./food-order.js?v=10";
 import { simulateMission } from "./simulation.js?v=3";
 import { findTripPlaces, tripCategoryName } from "./trip-places.js?v=11";
