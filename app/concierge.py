@@ -3,6 +3,7 @@ import os
 import re
 import sqlite3
 from contextlib import closing
+from datetime import timedelta
 from math import ceil
 from pathlib import Path
 from threading import BoundedSemaphore
@@ -13,6 +14,7 @@ from fastapi import APIRouter, HTTPException, Response
 from pydantic import ValidationError
 
 from app.mission_contracts import BriefingRequest, ConciergeRequest, ExtractedMission, RouteBriefing, TripAssistRequest, TripAssistResult, TripIntent
+from app.route_altitude import altitude_review
 from app.route_simulation import alternative_route, simulate_route
 
 
@@ -80,6 +82,8 @@ BRIEFING_SYSTEM = (
     "explain that it avoids the listed boundaries and mention the estimated time if given. "
     "Use the supplied eta_display wording verbatim for duration, including hours when present. "
     "For any route without overlap, specify that this is a horizontal check against a snapshot. "
+    "If a simulated drone lane is supplied, explain the selected altitude is for synthetic drones and "
+    "listed obstacles only. Report avoided synthetic encounters only if the supplied count is positive. "
     "Never imply the route is safe, cleared, or approved for flight, or make the review decision. "
     "Describe only the computed checks. The interface separately lists what Breez did not check. "
     "Return a single plain paragraph with no markdown, in 500 characters or less."
@@ -217,6 +221,17 @@ def route_briefing(payload: BriefingRequest, response: Response) -> RouteBriefin
     if payload.candidate == "detour":
         facts["direct_distance_miles"] = round(direct.distance_miles, 1)
         facts["direct_status"] = direct.status
+    if payload.pickup and result.eta_minutes is not None:
+        try:
+            end = payload.pickup + timedelta(minutes=ceil(result.eta_minutes))
+        except OverflowError:
+            raise HTTPException(422, "The simulated pickup date is out of range.") from None
+        assessment = altitude_review(result.points, payload.pickup, end, {"samples": []})
+        selected = assessment["selected_agl_ft"]
+        if selected is not None:
+            rejected = sum(entry["drone_encounters"] for entry in assessment["lanes"] if entry["agl_ft"] < selected)
+            facts["simulated_drone_lane_agl_ft"] = selected
+            facts["simulated_close_passes_in_lower_lanes"] = rejected
 
     body = provider_body(json.dumps(facts), RouteBriefing, BRIEFING_SYSTEM, "breez_route_briefing")
     return request_model(body, RouteBriefing, "The AI briefing", "You can still use the route results.")

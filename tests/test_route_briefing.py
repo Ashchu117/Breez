@@ -37,6 +37,23 @@ class RouteBriefingTests(TestCase):
                         self.assertEqual(facts["direct_status"], "blocked")
                         self.assertRegex(facts["eta_display"], r"^\d+ hr(?: \d+ min)?$")
 
+    def test_briefing_uses_the_computed_simulated_lane(self):
+        from datetime import datetime, timezone
+
+        request = self.request("direct", (28.1487, -81.848), (28.054, -81.96))
+        request.pickup = datetime(2026, 12, 3, 9, tzinfo=timezone.utc)
+        with (
+            patch("app.concierge.altitude_review", return_value={"selected_agl_ft": 225, "lanes": [
+                {"agl_ft": 150, "drone_encounters": 2}, {"agl_ft": 225, "drone_encounters": 0},
+            ]}) as assessment,
+            patch("app.concierge.request_model", return_value=RouteBriefing(explanation="A demo lane was selected.")) as provider,
+        ):
+            route_briefing(request, Response())
+        assessment.assert_called_once()
+        prompt = json.loads(provider.call_args.args[0])["messages"][-1]["content"]
+        self.assertEqual(json.loads(prompt)["simulated_drone_lane_agl_ft"], 225)
+        self.assertEqual(json.loads(prompt)["simulated_close_passes_in_lower_lanes"], 2)
+
     def test_missing_detour_never_calls_provider(self):
         request = self.request("detour", (28.61222, -80.80755), (28.3186, -80.6094))
         with patch("app.concierge.request_model") as provider:

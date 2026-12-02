@@ -1,6 +1,6 @@
 import { createPlaceSearch, isPlace, searchPlaces } from "./places.js?v=15";
 import { floridaPoly, isInFlorida } from "./geography.js?v=1";
-import { startMap } from "./traffic.js?v=10";
+import { startMap } from "./traffic.js?v=11";
 import { createFoodOrder, readFoodMission } from "./food-order.js?v=9";
 import { simulateMission } from "./simulation.js?v=3";
 import { findTripPlaces, tripCategoryName } from "./trip-places.js?v=10";
@@ -530,6 +530,146 @@ let routePreviewedAt;
 let directRoute;
 let alternateRoute;
 let detourRequest;
+let contextRequest;
+let noticeOverlap = false;
+
+async function renderRouteContext(mission, result) {
+  contextRequest?.abort();
+  const controller = new AbortController();
+  contextRequest = controller;
+  const text = document.querySelector("#route-aircraft-review");
+  const weatherText = document.querySelector("#route-weather-review");
+  const weatherList = document.querySelector("#route-weather-samples");
+  const altitudeText = document.querySelector("#route-altitude-review");
+  const laneList = document.querySelector("#route-lanes");
+  const profile = document.querySelector("#route-altitude-profile");
+  const noticesText = document.querySelector("#route-notices-review");
+  const noticesList = document.querySelector("#route-notices-list");
+  noticeOverlap = false;
+  text.textContent = "Checking regional aircraft observations…";
+  weatherText.textContent = "Checking the forecast along the route…";
+  weatherList.replaceChildren();
+  altitudeText.textContent = "Checking simulated drone lanes and listed obstacles…";
+  laneList.replaceChildren();
+  profile.replaceChildren();
+  noticesText.textContent = "Checking published FAA temporary restrictions…";
+  noticesList.replaceChildren();
+  const { pickup, dropoff } = estimateTripTimes(mission.schedule, result.eta_minutes, routePreviewedAt);
+  const iso = (value) => value === null ? null : new Date(value).toISOString();
+  try {
+    const response = await fetch("/api/route-context", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ points: result.points, pickup: iso(pickup), dropoff: iso(dropoff) }),
+      signal: AbortSignal.any([controller.signal, AbortSignal.timeout(25_000)]),
+    });
+    if (!response.ok) throw new Error("Route checks unavailable");
+    const { aircraft, weather, altitude, notices } = await response.json();
+    if (controller.signal.aborted) return;
+    const coverage = aircraft.fresh_sectors + "/" + aircraft.total_sectors + " fresh Florida sectors.";
+    const freshness = aircraft.observed_at
+      ? " Oldest available snapshot: " + scheduledTimeFormat.format(aircraft.observed_at) + "." : "";
+    const status = {
+      future_snapshot_only: "Current observations cannot screen a future trip.",
+      stale: "Aircraft observations are too old for screening.",
+      unavailable: "Fresh aircraft coverage for this route is unavailable.",
+      partial: "Only part of this route has fresh coverage.",
+      complete: "Fresh feed coverage for the sampled route.",
+    }[aircraft.status];
+    const contacts = aircraft.contact_count === undefined ? "" :
+      " " + aircraft.contact_count + " observed aircraft within " + aircraft.corridor_nm + " NM of the path.";
+    const closest = aircraft.contacts[0];
+    const proximity = closest ? " Nearest observation: " + closest.distance_nm + " NM from the path" +
+      (closest.altitude_ft === null ? "." : " at a reported barometric altitude of " + closest.altitude_ft + " ft.") : "";
+    text.textContent = status + contacts + proximity + " " + coverage + freshness;
+    renderWeather(weather, weatherText, weatherList);
+    renderAltitude(altitude, altitudeText, laneList, profile);
+    renderNotices(notices, noticesText, noticesList);
+    noticeOverlap = notices.matches.some(match => match.applicability === "window_overlap");
+  } catch {
+    if (!controller.signal.aborted) {
+      text.textContent = "Aircraft review unavailable.";
+      weatherText.textContent = "Route forecast unavailable.";
+      altitudeText.textContent = "Altitude profile unavailable.";
+      noticesText.textContent = "FAA temporary restriction feed unavailable.";
+    }
+  } finally {
+    if (contextRequest === controller) {
+      contextRequest = undefined;
+      if (selectedRoute === result) renderReview();
+    }
+  }
+}
+
+function renderNotices(notices, status, list) {
+  if (!notices.observed_at) {
+    status.textContent = "FAA temporary restriction feed unavailable.";
+    return;
+  }
+  const checked = scheduledTimeFormat.format(new Date(notices.observed_at));
+  status.textContent = notices.matches.length + " mapped notices intersect the path · checked " + checked + "." +
+    (notices.status === "partial" ? " Coverage or timing is incomplete." : "");
+  for (const notice of notices.matches) {
+    const item = document.createElement("li");
+    const label = {
+      window_overlap: "Published window overlaps this trip",
+      outside_window: "Outside the planned window",
+      time_unverified: "Published timing needs review",
+    }[notice.applicability];
+    const period = [notice.effective, notice.expires].filter(Boolean)
+      .map(time => scheduledTimeFormat.format(new Date(time))).join(" – ");
+    item.textContent = notice.id + " · " + notice.title + " · " + label + (period ? " · " + period : "");
+    list.append(item);
+  }
+}
+
+function renderAltitude(altitude, status, list, profile) {
+  const { selected_agl_ft: lane, obstacle_date: date, listed_buildings: buildings } = altitude;
+  status.textContent = (lane === null ? "No demo lane was selected." : "Selected demo lane: " + lane + " ft above ground.") +
+    (date ? " FAA obstacle file " + date + " · " + buildings + " listed buildings near the path." : " FAA obstacle data unavailable.");
+  for (const entry of altitude.lanes) {
+    const item = document.createElement("li");
+    const drones = entry.drone_encounters === null ? "timed drone review unavailable" :
+      entry.drone_encounters + " simulated close passes";
+    const obstacles = entry.listed_obstacles === null ? "obstacles unknown" : entry.listed_obstacles + " listed obstacles at this lane";
+    const zones = entry.published_airspace;
+    const vertical = zones.length ? " · " + zones.map(zone =>
+      zone.name + " (" + zone.lower + "–" + zone.upper + ", " + {
+        possible_overlap: "possible vertical overlap",
+        outside_sampled_band: "outside sampled altitude band",
+        unknown: "vertical relationship unknown",
+      }[zone.result] + ")").join(", ") : "";
+    item.textContent = entry.agl_ft + " ft AGL · " + drones + " · " + obstacles + vertical;
+    list.append(item);
+  }
+  for (const sample of altitude.terrain) {
+    const row = profile.insertRow();
+    row.insertCell().textContent = Math.round(sample.fraction * 100) + "%";
+    row.insertCell().textContent = sample.ground_ft === null ? "Unknown" : Math.round(sample.ground_ft) + " ft";
+    row.insertCell().textContent = sample.estimated_msl_ft === null ? "—" : sample.estimated_msl_ft + " ft";
+  }
+}
+
+function renderWeather(weather, status, list) {
+  const samples = weather.samples.filter(sample => sample.available);
+  status.textContent = samples.length
+    ? samples.length + "/" + weather.samples.length + " NWS forecast points available."
+    : "NWS forecast unavailable for this route and time.";
+  for (const sample of samples) {
+    const item = document.createElement("li");
+    const label = sample.fraction === 0 ? "Start" : sample.fraction === 1 ? "End" :
+      Math.round(sample.fraction * 100) + "% along route";
+    const metric = (value, suffix) => Number.isFinite(value) ? value + suffix : "unknown";
+    const gust = Number.isFinite(sample.gust_mph) ? ", gusts " + sample.gust_mph + " mph" : "";
+    const direction = Number.isFinite(sample.wind_degrees) ? ", from " + sample.wind_degrees + "°" : "";
+    const thunder = Number.isFinite(sample.thunder_pct) ? sample.thunder_pct + "%" :
+      sample.thunder_mentioned ? "in forecast" : "probability unavailable";
+    item.textContent = label + " · " + scheduledTimeFormat.format(new Date(sample.at)) +
+      " · Wind " + metric(sample.wind_mph, " mph") + gust + direction +
+      " · Visibility " + metric(sample.visibility_mi, " mi") + " · Precipitation chance " +
+      metric(sample.precipitation_pct, "%") + " · Thunder " + thunder;
+    list.append(item);
+  }
+}
 
 function cancelDraftRestore() {
   draftRequest?.abort();
@@ -630,6 +770,7 @@ function renderRoute(mission, result) {
   briefingRequest?.abort();
   briefingRequest = undefined;
   selectedRoute = result;
+  renderRouteContext(mission, result);
   saveRouteStatus.textContent = "";
   briefingText.textContent = briefings.get(result) ?? "";
   briefingButton.hidden = briefings.has(result);
@@ -687,19 +828,24 @@ function tripScheduleExpired(mission, result) {
 function renderReview() {
   const blocked = selectedRoute.status === "blocked";
   const expired = tripScheduleExpired(routeMission, selectedRoute);
-  const decision = expired && reviews.get(selectedRoute) === "approved" ? undefined : reviews.get(selectedRoute);
-  approveRoute.disabled = blocked || expired;
+  const approvalUnavailable = blocked || expired || noticeOverlap || Boolean(contextRequest);
+  if (noticeOverlap && reviews.get(selectedRoute) === "approved") reviews.delete(selectedRoute);
+  const recorded = reviews.get(selectedRoute);
+  const decision = approvalUnavailable && recorded === "approved" ? undefined : recorded;
+  approveRoute.disabled = approvalUnavailable;
   approveRoute.setAttribute("aria-pressed", String(decision === "approved"));
   holdRoute.setAttribute("aria-pressed", String(decision === "held"));
   reviewStatus.textContent = decision === "approved" ? "Approved for this simulation." :
     decision === "held" ? "On hold for this simulation." :
     blocked ? "Only Hold is available because this route overlaps listed FAA airspace." :
     expired ? "Choose a later trip time to approve this simulation." :
+    noticeOverlap ? "Only Hold is available because a mapped FAA restriction overlaps the planned window." :
+    contextRequest ? "Checking current route context…" :
     "Awaiting your decision.";
 }
 
 approveRoute.addEventListener("click", () => {
-  if (selectedRoute?.status !== "no_listed_overlap") return;
+  if (selectedRoute?.status !== "no_listed_overlap" || noticeOverlap || contextRequest) return;
   if (tripScheduleExpired(routeMission, selectedRoute)) {
     renderTripSchedule(routeMission, selectedRoute);
     renderReview();
@@ -722,6 +868,7 @@ briefingButton.addEventListener("click", async () => {
   briefingButton.disabled = true;
   briefingText.textContent = "Generating the explanation…";
   const { origin, destination } = routeMission;
+  const { pickup } = estimateTripTimes(routeMission.schedule, route.eta_minutes, routePreviewedAt);
   const coordinates = ({ lat, lon }) => ({ lat, lon });
   try {
     const response = await fetch("/api/route-briefing", {
@@ -730,6 +877,7 @@ briefingButton.addEventListener("click", async () => {
       body: JSON.stringify({
         origin: coordinates(origin), destination: coordinates(destination), confirmed: true,
         candidate: route === alternateRoute ? "detour" : "direct",
+        pickup: pickup === null ? null : new Date(pickup).toISOString(),
       }),
       signal: AbortSignal.any([controller.signal, AbortSignal.timeout(23000)]),
     });
@@ -809,6 +957,8 @@ document.querySelector("#back-to-order").addEventListener("click", () => {
   detourRequest = undefined;
   briefingRequest?.abort();
   briefingRequest = undefined;
+  contextRequest?.abort();
+  contextRequest = undefined;
   selectedRoute = undefined;
   routeMission = undefined;
   routeSummary.hidden = true;

@@ -7,18 +7,21 @@ from time import monotonic, time
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
-from fastapi import APIRouter, HTTPException, Query, Response
+from fastapi import APIRouter, HTTPException, Response
 
 router = APIRouter(prefix="/api")
 logger = logging.getLogger(__name__)
 
 FEED_POINT_URL = "https://api.adsb.lol/v2/point"
-RADIUS_NM = 50
-REFRESH_SECONDS = 240
+RADIUS_NM = 250
+FLORIDA_SECTORS = ((30.2, -86.0), (27.25, -81.5))
+FLORIDA_EXTENT = (24.2, -87.8, 31.1, -79.7)
+# Two calls per refresh stay below the shared daily budget for one worker.
+REFRESH_SECONDS = 420
 RETRY_SECONDS = 30
 MAX_SNAPSHOT_AGE_SECONDS = 15 * 60
 MAX_POSITION_AGE_SECONDS = 90
-MAX_FEED_BYTES = 512 * 1024
+MAX_FEED_BYTES = 4 * 1024 * 1024
 # Leave headroom under the unauthenticated 500 requests per IP per UTC day.
 REQUESTS_PER_DAY = 450
 cache_lock = Lock()
@@ -36,7 +39,7 @@ class CachedRegion:
     delayed: bool = False
 
 
-regions: dict[tuple[float, float], CachedRegion] = {}
+regions = {center: CachedRegion() for center in FLORIDA_SECTORS}
 
 
 def valid_number(value) -> bool:
@@ -71,8 +74,18 @@ def read_snapshot(lat: float, lon: float) -> dict:
         if not (-90 <= latitude <= 90 and -180 <= longitude <= 180 and 0 <= age <= MAX_POSITION_AGE_SECONDS):
             continue
 
+        south, west, north, east = FLORIDA_EXTENT
+        if not (south <= latitude <= north and west <= longitude <= east):
+            continue
+        identifier = record.get("hex")
+        if not isinstance(identifier, str) or len(identifier) > 12 or not identifier:
+            continue
         heading = record.get("track")
         aircraft.append({
+            "id": identifier,
+            "position_at": observed_at - age * 1000,
+            "altitude_ft": record["alt_baro"] if valid_number(record.get("alt_baro")) else None,
+            "on_ground": record.get("alt_baro") == "ground",
             "latitude": latitude,
             "longitude": longitude,
             "heading": heading % 360 if valid_number(heading) else None,
@@ -124,26 +137,44 @@ def refresh_region(cached: CachedRegion, lat: float, lon: float) -> None:
         upstream_slots.release()
 
 
-@router.get("/air-traffic")
-def air_traffic(
-    response: Response,
-    lat: float = Query(28.15, ge=24, le=31.5),
-    lon: float = Query(-81.85, ge=-88, le=-79.5),
-) -> dict:
-    response.headers["Cache-Control"] = "no-store"
-    # Coarse buckets bound cache size and keep exact coordinates off the feed URL.
-    center = (round(lat * 2) / 2, round(lon * 2) / 2)
-    with cache_lock:
-        cached = regions.get(center)
-        if cached is None:
-            cached = regions[center] = CachedRegion()
+def florida_traffic() -> dict:
+    sectors = []
+    positions = {}
+    for center, cached in regions.items():
+        with cached.lock:
+            if monotonic() >= cached.refresh_at:
+                refresh_region(cached, *center)
+            snapshot = cached.snapshot
+            if snapshot and time() - snapshot["observed_at"] / 1000 > MAX_SNAPSHOT_AGE_SECONDS:
+                snapshot = None
+            sectors.append({
+                "center": {"lat": center[0], "lon": center[1]},
+                "radius_nm": RADIUS_NM,
+                "observed_at": snapshot["observed_at"] if snapshot else None,
+                "delayed": cached.delayed or snapshot is None,
+            })
+            if snapshot:
+                for aircraft in snapshot["aircraft"]:
+                    existing = positions.get(aircraft["id"])
+                    if existing is None or aircraft["position_at"] > existing["position_at"]:
+                        positions[aircraft["id"]] = aircraft
+    observed = [sector["observed_at"] for sector in sectors if sector["observed_at"] is not None]
+    return {
+        "aircraft": list(positions.values()),
+        "scope": "florida",
+        "observed_at": min(observed, default=None),
+        "delayed": any(sector["delayed"] for sector in sectors),
+        "sectors": sectors,
+    }
 
-    with cached.lock:
-        if monotonic() >= cached.refresh_at:
-            refresh_region(cached, *center)
-        if cached.snapshot is None or time() - cached.snapshot["observed_at"] / 1000 > MAX_SNAPSHOT_AGE_SECONDS:
-            raise HTTPException(
-                status_code=503, detail="Aircraft data is temporarily unavailable",
-                headers={"Cache-Control": "no-store"},
-            )
-        return {**cached.snapshot, "delayed": cached.delayed}
+
+@router.get("/air-traffic")
+def air_traffic(response: Response) -> dict:
+    response.headers["Cache-Control"] = "no-store"
+    result = florida_traffic()
+    if result["observed_at"] is None:
+        raise HTTPException(
+            status_code=503, detail="Florida aircraft data is temporarily unavailable",
+            headers={"Cache-Control": "no-store"},
+        )
+    return result

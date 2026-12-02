@@ -9,10 +9,10 @@
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@5.12.0/dist/maplibre-gl.css"
         integrity="sha384-mnM9NG1099tBMNxdDQNDKIxYcn/fmqQXFJvbT5l1MsrWvzfxBEffceBsw75/cW2R" crossorigin="anonymous">
   <link rel="icon" href="/static/breez-favicon.ico" type="image/x-icon">
-  <link rel="stylesheet" href="/static/breez.css?v=29">
+  <link rel="stylesheet" href="/static/breez.css?v=30">
   <script defer src="https://cdn.jsdelivr.net/npm/maplibre-gl@5.12.0/dist/maplibre-gl.js"
           integrity="sha384-7+0QVD3+GoeOjaW35yTmpj0FR1K45ugw4ZUY0qEFomHSmAude6e9nB6/Xy5aPnzQ" crossorigin="anonymous"></script>
-  <script type="module" src="/static/home.js?v=40"></script>
+  <script type="module" src="/static/home.js?v=41"></script>
 </head>
 <body>
   <header class="site-header">
@@ -44,17 +44,19 @@
     </section>
     <div class="map-panel">
     <section class="traffic" aria-labelledby="traffic-title">
-      <div class="map" id="traffic-map" aria-label="Interactive air traffic map centered on Lakeland"></div>
+      <div class="map" id="traffic-map" aria-label="Interactive Florida air traffic map"></div>
       <div class="traffic-info">
         <button class="traffic-toggle" type="button" id="traffic-toggle" aria-controls="traffic-details" aria-expanded="false">
           <span class="traffic-dot" aria-hidden="true"></span>
           <span id="traffic-count">Loading map…</span>
         </button>
         <div id="traffic-details">
-          <h2 id="traffic-title"><span class="traffic-dot" aria-hidden="true"></span> <span id="traffic-area">Lakeland air traffic</span></h2>
+          <h2 id="traffic-title"><span class="traffic-dot" aria-hidden="true"></span> <span id="traffic-area">Florida air traffic</span></h2>
           <p id="traffic-status" role="status">Loading the map…</p>
+          <p id="sim-drone-status"></p>
           <div class="traffic-actions">
             <button class="recenter" id="recenter-map" type="button" hidden>Recenter map</button>
+            <button class="recenter" id="view-florida" type="button" hidden>View Florida</button>
             <button class="recenter" id="retry-traffic" type="button" hidden>Retry traffic</button>
           </div>
           <div class="map-controls-guide" id="map-controls-guide" hidden>
@@ -92,6 +94,7 @@
           <span><i id="route-line-key" aria-hidden="true"></i><span id="route-line-label">Candidate route</span></span>
           <span id="route-zone-key" hidden><i class="route-zone-swatch" aria-hidden="true"></i>FAA restricted area</span>
           <span><i class="route-aircraft-swatch" aria-hidden="true"></i>Aircraft</span>
+          <span><i class="route-drone-swatch" aria-hidden="true"></i>Simulated drone</span>
         </div>
       </section>
     </div>
@@ -123,7 +126,7 @@
           <h3 id="briefing-title">AI briefing</h3>
           <button class="text-button route-review-button" id="request-briefing" type="button"><span aria-hidden="true">✦</span> Explain this route</button>
           <p class="form-note" id="briefing-text" role="status"></p>
-          <p class="form-note"><strong>Not checked:</strong> live aircraft conflicts, weather, flight altitude, and current FAA notices.</p>
+          <p class="form-note">The AI explanation uses the published airspace check and can describe the selected simulated drone lane.</p>
         </section>
         <section class="route-step" aria-labelledby="review-title">
           <h3 id="review-title">Human review</h3>
@@ -140,6 +143,35 @@
         <div><dt>Distance</dt><dd id="route-distance"></dd></div>
         <div id="route-eta-row"><dt>Estimated flight time</dt><dd id="route-eta"></dd></div>
       </dl>
+      <section class="route-review" aria-labelledby="route-observations-title">
+        <h3 id="route-observations-title">Aircraft near this route</h3>
+        <p class="form-note" id="route-aircraft-review" role="status"></p>
+        <p class="form-note">Position snapshot only. Coverage varies and positions do not predict conflicts.</p>
+      </section>
+      <section class="route-review" aria-labelledby="route-weather-title">
+        <h3 id="route-weather-title">Route weather forecast</h3>
+        <p class="form-note" id="route-weather-review" role="status"></p>
+        <ul class="route-context-list" id="route-weather-samples"></ul>
+      </section>
+      <section class="route-review" aria-labelledby="route-altitude-title">
+        <h3 id="route-altitude-title">Simulated altitude lanes</h3>
+        <p class="form-note" id="route-altitude-review" role="status"></p>
+        <details>
+          <summary>Lane results and altitude profile</summary>
+          <ul class="route-context-list" id="route-lanes"></ul>
+          <table class="route-profile">
+            <thead><tr><th>Route</th><th>Grid ground MSL</th><th>Demo lane MSL</th></tr></thead>
+            <tbody id="route-altitude-profile"></tbody>
+          </table>
+        </details>
+        <p class="form-note">Ground heights are sampled NWS grid estimates. The FAA file covers listed obstacles and does not include every building. Published horizontal overlaps still block the simulation.</p>
+      </section>
+      <section class="route-review" aria-labelledby="route-notices-title">
+        <h3 id="route-notices-title">FAA temporary flight notices</h3>
+        <p class="form-note" id="route-notices-review" role="status"></p>
+        <ul class="route-context-list" id="route-notices-list"></ul>
+        <p class="form-note">Coverage is limited to mapped TFR notices. See the <a href="https://tfr.faa.gov/">FAA TFR list</a> and <a href="https://notams.aim.faa.gov/notamSearch/">FAA NOTAM Search</a> for official notices.</p>
+      </section>
       <p class="form-note" id="route-finding" hidden></p>
       <p class="form-note" id="route-assumptions"></p>
       <p class="form-note route-source"><a href="https://udds-faa.opendata.arcgis.com/">FAA airspace snapshot</a><span id="route-source-date"></span>. Simulation only. Breez checks horizontal overlap with the listed FAA areas.</p>

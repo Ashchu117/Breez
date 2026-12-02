@@ -2,7 +2,7 @@
 
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, computed_field, field_validator, model_validator
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, computed_field, field_validator, model_validator
 
 
 MissionField = Literal["origin", "destination", "cargo", "timing"]
@@ -125,6 +125,7 @@ class TripRouteRequest(ConfirmedRoute):
 
 class BriefingRequest(ConfirmedRoute):
     candidate: Literal["direct", "detour"]
+    pickup: AwareDatetime | None = None
 
 
 class RouteBriefing(Contract):

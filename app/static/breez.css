@@ -511,6 +511,18 @@ dialog input { display: block; width: 100%; margin-top: 0.5rem; padding: 0.7rem;
 .route-legend-items > span[hidden] { display: none; }
 .route-zone-swatch { width: 0.85rem; height: 0.75rem; border: 1px dashed #ffad83; border-radius: 0.2rem; background: #ffad8333; }
 .route-aircraft-swatch { width: 0.8rem; height: 0.8rem; }
+.route-drone-swatch {
+  width: 0.65rem;
+  height: 0.65rem;
+  border: 2px solid #8bdfff;
+  transform: rotate(45deg);
+}
+.route-context-list { margin: 0; padding-inline-start: 1.2rem; color: var(--muted); font-size: 0.85rem; }
+.route-context-list li + li { margin-top: 0.5rem; }
+.route-review details summary { cursor: pointer; color: var(--accent); font-size: 0.86rem; }
+.route-review details .route-context-list { margin-top: 0.6rem; }
+.route-profile { width: 100%; margin-top: 0.5rem; text-align: left; font-size: 0.8rem; }
+.route-profile th, .route-profile td { padding: 0.2rem; }
 .route-source { margin: 1.1rem 0 0; padding-top: 0.85rem; border-top: 1px solid var(--border); }
 #route-line-key { width: 1.2rem; height: 0; border: 0; border-top: 3px solid #78ead5; border-radius: 0; }
 .route-summary[data-status="blocked"] #route-line-key { border-top: 3px dashed #ffad83; }

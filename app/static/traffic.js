@@ -1,5 +1,6 @@
-import { floridaPoly, regionalPoint } from "./geography.js?v=1";
+import { floridaPoly } from "./geography.js?v=1";
 import { installRouteOverlay, routeExtent } from "./delivery-map.js?v=2";
+import { installTrafficLayer } from "./traffic-layer.js?v=1";
 
 const title = document.querySelector("#traffic-area");
 const trafficStatus = document.querySelector("#traffic-status");
@@ -21,6 +22,7 @@ function setTrafficStatus(text, count = text) {
   trafficCount.textContent = count;
 }
 const recenter = document.querySelector("#recenter-map");
+const statewide = document.querySelector("#view-florida");
 const controlsGuide = document.querySelector("#map-controls-guide");
 const retryTraffic = document.querySelector("#retry-traffic");
 const MAX_SNAPSHOT_AGE = 15 * 60 * 1000;
@@ -59,7 +61,7 @@ export function startMap() {
 
   map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), "bottom-right");
   let center = floridaPoly;
-  let markers = [];
+  let drawTraffic;
   let lastSnapshot;
   let deliveryMarkers = [];
   let deliveryBounds;
@@ -100,8 +102,7 @@ export function startMap() {
   }
 
   function clearMarkers() {
-    for (const marker of markers) marker.remove();
-    markers = [];
+    drawTraffic([], false);
     delete trafficPanel.dataset.available;
     delete trafficPanel.dataset.delayed;
   }
@@ -113,11 +114,17 @@ export function startMap() {
   function showTrafficStatus(snapshot, delayed) {
     trafficPanel.toggleAttribute("data-available", !delayed);
     trafficPanel.toggleAttribute("data-delayed", delayed);
-    for (const marker of markers) marker.getElement().toggleAttribute("data-delayed", delayed);
+    drawTraffic(snapshot.aircraft, delayed);
     const time = timeFormatter.format(snapshot.observed_at);
-    const count = markers.length + " aircraft";
+    const count = snapshot.aircraft.length + " aircraft";
+    const unavailable = snapshot.sectors.some(sector => sector.observed_at === null);
+    if (unavailable) {
+      setTrafficStatus(count + " · partial Florida coverage · last update " + time, "Partial traffic");
+      retryTraffic.hidden = false;
+      return;
+    }
     setTrafficStatus(delayed ? "Aircraft feed delayed · last update " + time :
-      count + " in region · updated " + time, delayed ? "Aircraft feed delayed" : count);
+      count + " in the Florida coverage area · oldest snapshot " + time, delayed ? "Aircraft feed delayed" : count);
     retryTraffic.hidden = !delayed;
   }
 
@@ -132,36 +139,19 @@ export function startMap() {
       lastSnapshot = undefined;
       setTrafficStatus("Refreshing aircraft positions…", "Updating aircraft…");
     }
-    const { lat, lon } = regionalPoint(center);
-    const params = new URLSearchParams({ lat, lon });
     try {
-      const response = await fetch("/api/air-traffic?" + params, {
+      const response = await fetch("/api/air-traffic", {
         cache: "no-store",
-        signal: AbortSignal.any([controller.signal, AbortSignal.timeout(8500)]),
+        signal: AbortSignal.any([controller.signal, AbortSignal.timeout(12500)]),
       });
       if (!response.ok) throw new Error("Aircraft feed unavailable");
       const snapshot = await response.json();
       if (controller.signal.aborted) return;
-      // During a rolling deploy, keep the legacy regional feed on the default map only.
-      const matchesRegion = snapshot.region?.lat === lat && snapshot.region?.lon === lon;
-      if (!matchesRegion && (snapshot.region || center !== floridaPoly)) {
-        throw new Error("Aircraft feed is for another region");
-      }
+      if (snapshot.scope !== "florida") throw new Error("Florida aircraft feed unavailable");
       if (!isRecent(snapshot)) {
         throw new Error("Aircraft feed is stale");
       }
 
-      clearMarkers();
-      for (const aircraft of snapshot.aircraft) {
-        const marker = document.createElement("span");
-        marker.className = aircraft.heading === null ? "aircraft aircraft-stationary" : "aircraft";
-        marker.setAttribute("aria-hidden", "true");
-        markers.push(new maplibregl.Marker({
-          element: marker,
-          rotation: aircraft.heading ?? 0,
-          rotationAlignment: "map",
-        }).setLngLat([aircraft.longitude, aircraft.latitude]).addTo(map));
-      }
       lastSnapshot = snapshot;
       showTrafficStatus(snapshot, snapshot.delayed === true);
     } catch {
@@ -187,10 +177,15 @@ export function startMap() {
   map.once("load", () => {
     ready = true;
     drawRoute = installRouteOverlay(map);
+    drawTraffic = installTrafficLayer(map);
     drawRoute(deliveryRoute);
     recenter.hidden = false;
+    statewide.hidden = false;
     controlsGuide.hidden = false;
     recenter.addEventListener("click", moveToArea);
+    statewide.addEventListener("click", () => map.fitBounds([[-87.68, 24.47], [-79.95, 31.06]], {
+      padding: 25, bearing: 0, pitch: 0,
+    }));
     retryTraffic.addEventListener("click", refreshTraffic);
     refreshTraffic();
     window.setInterval(refreshTraffic, 60_000);
@@ -200,26 +195,12 @@ export function startMap() {
   return (point, destination, result, labels = ["Pickup", "Drop-off"]) => {
     deliveryRoute = result;
     map.resize();
-    const previousRegion = regionalPoint(center);
-    const nextRegion = regionalPoint(point);
     center = point;
-    title.textContent = point.area ? point.area + " air traffic" : "Air traffic near your start";
     map.getContainer().setAttribute("aria-label", result ? "Simulated route map" : title.textContent + " map");
     recenter.textContent = result ? "Fit route" : "Recenter map";
     markStops(point, destination, labels);
     if (result) for (const coords of routeExtent(result)) deliveryBounds.extend(coords);
     drawRoute?.(result);
     moveToArea();
-    if (previousRegion.lat !== nextRegion.lat || previousRegion.lon !== nextRegion.lon) {
-      pending?.abort();
-      pending = undefined;
-      lastSnapshot = undefined;
-      clearMarkers();
-      retryTraffic.hidden = true;
-      if (ready) {
-        setTrafficStatus("Loading aircraft for this area…", "Loading aircraft…");
-        refreshTraffic();
-      }
-    }
   };
 }
