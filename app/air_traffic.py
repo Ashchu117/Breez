@@ -5,6 +5,7 @@ from hashlib import blake2s
 from math import isfinite
 from threading import BoundedSemaphore, Lock
 from time import monotonic, time
+from typing import Annotated
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
@@ -170,7 +171,7 @@ def florida_traffic() -> dict:
 
 
 @router.get("/air-traffic", response_model=None)
-def air_traffic(response: Response, if_none_match: str | None = Header(default=None)) -> dict | Response:
+def air_traffic(response: Response, if_none_match: Annotated[str | None, Header()] = None) -> dict | Response:
     response.headers["Cache-Control"] = "private, no-cache"
     result = florida_traffic()
     if result["observed_at"] is None:
@@ -181,6 +182,7 @@ def air_traffic(response: Response, if_none_match: str | None = Header(default=N
     version = [(sector["observed_at"], sector["delayed"]) for sector in result["sectors"]]
     tag = '"' + blake2s(repr(version).encode(), digest_size=8).hexdigest() + '"'
     response.headers["ETag"] = tag
-    if if_none_match == tag:
+    client_tags = {candidate.strip().removeprefix("W/") for candidate in (if_none_match or "").split(",")}
+    if tag in client_tags or "*" in client_tags:
         return Response(status_code=304, headers=response.headers)
     return result

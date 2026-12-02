@@ -53,6 +53,8 @@ class AircraftFeedTests(TestCase):
             unchanged = air_traffic.air_traffic(Response(), response.headers["etag"])
             self.assertEqual(unchanged.status_code, 304)
             self.assertEqual(unchanged.body, b"")
+            weak = air_traffic.air_traffic(Response(), '"other", W/' + response.headers["etag"])
+            self.assertEqual(weak.status_code, 304)
             self.assertEqual(fetch.call_count, 2)
 
     def test_partial_coverage_is_visible_and_expired_snapshot_is_removed(self):
