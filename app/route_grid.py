@@ -62,7 +62,7 @@ def route_grid_bounds(start, end):
     )
 
 
-def find_detour(start, end, extent, areas, distance, can_connect):
+def find_detour(start, end, extent, areas, distance, can_connect, *, obstacle_polygons=()):
     west, south, east, north = extent
     longitude_scale = cos(radians((south + north) / 2))
     step = max(MIN_LATITUDE_STEP, (north - south) / MAX_CELLS_PER_AXIS,
@@ -83,6 +83,8 @@ def find_detour(start, end, extent, areas, distance, can_connect):
     for area in areas:
         for polygon in area.polygons:
             mark_polygon(([project(*point) for point in ring] for ring in polygon), blocked, width, height)
+    for polygon in obstacle_polygons:
+        mark_polygon(([project(*point) for point in polygon],), blocked, width, height)
 
     def is_open(cell):
         x, y = cell

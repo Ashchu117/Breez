@@ -125,6 +125,7 @@ class TripRouteRequest(ConfirmedRoute):
 
 class BriefingRequest(ConfirmedRoute):
     candidate: Literal["direct", "detour"]
+    level_detour_points: list[Coordinates] | None = Field(default=None, min_length=2, max_length=512)
     pickup: AwareDatetime | None = None
     dropoff: AwareDatetime | None = None
     include_weather: bool = False

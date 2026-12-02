@@ -13,6 +13,7 @@ from pydantic import AwareDatetime, Field, model_validator
 from app.air_traffic import FLORIDA_EXTENT, florida_traffic
 from app.drone_traffic import DRONE_MARGIN_NM, drone_position, fleet
 from app.faa_airspace import segments_intersect
+from app.level_detour import find_level_detour
 from app.mission_contracts import Contract, Coordinates
 from app.route_altitude import altitude_review, interpolated
 from app.route_geometry import corridor_distance_nm, route_samples
@@ -87,6 +88,8 @@ class RouteContextRequest(Contract):
     points: list[Coordinates] = Field(min_length=2, max_length=512)
     pickup: AwareDatetime | None
     dropoff: AwareDatetime | None
+    find_level_detour: bool = False
+    arrive_by: bool = False
 
     @model_validator(mode="after")
     def validate_route(self):
@@ -181,6 +184,10 @@ def route_context(route: RouteContextRequest, response: Response):
         altitude = altitude_review(route.points, start, end, weather)
         report = {**{name: job.result() for name, job in jobs.items()}, "altitude": altitude}
         remember_briefing_facts(route, report)
+        if route.find_level_detour and altitude["level_reason"] in {
+            "obstacle_above_tested_levels", "tested_levels_in_use",
+        }:
+            report["level_detour"] = find_level_detour(route.points, start, end, arrive_by=route.arrive_by)
         return report
     finally:
         review_slots.release()

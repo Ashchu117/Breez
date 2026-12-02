@@ -536,6 +536,8 @@ let routeMission;
 let routePreviewedAt;
 let directRoute;
 let alternateRoute;
+let levelDetour;
+let levelBlocked = false;
 let detourRequest;
 let contextRequest;
 let noticeOverlap = false;
@@ -559,6 +561,7 @@ async function renderRouteContext(mission, result) {
   const noticesText = document.querySelector("#route-notices-review");
   const noticesList = document.querySelector("#route-notices-list");
   noticeOverlap = false;
+  levelBlocked = false;
   forecastReady = false;
   text.textContent = "Checking regional aircraft observations…";
   weatherText.textContent = "Checking the forecast along the route…";
@@ -575,11 +578,15 @@ async function renderRouteContext(mission, result) {
   try {
     const response = await fetch("/api/route-context", {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ points: result.points, pickup: iso(pickup), dropoff: iso(dropoff) }),
+      body: JSON.stringify({
+        points: result.points, pickup: iso(pickup), dropoff: iso(dropoff),
+        find_level_detour: !levelDetour && result.eta_minutes !== null,
+        arrive_by: mission.schedule?.kind === "dropoff",
+      }),
       signal: AbortSignal.any([controller.signal, AbortSignal.timeout(25_000)]),
     });
     if (!response.ok) throw new Error("Route checks unavailable");
-    const { aircraft, simulated, weather, altitude, notices } = await response.json();
+    const { aircraft, simulated, weather, altitude, notices, level_detour: substitute } = await response.json();
     if (controller.signal.aborted) return;
     const coverage = aircraft.fresh_sectors + "/" + aircraft.total_sectors + " fresh Florida sectors.";
     const freshness = aircraft.observed_at
@@ -605,9 +612,18 @@ async function renderRouteContext(mission, result) {
     renderAltitude(altitude, altitudeText, laneList, profile);
     renderNotices(notices, noticesText, noticesList);
     noticeOverlap = notices.matches.some(match => match.applicability === "window_overlap");
+    levelBlocked = altitude.selected_agl_ft === null;
     playback.setContext({ weather, altitude, simulated });
+    if (substitute) {
+      levelDetour = substitute;
+      selectDetour(substitute);
+      detourStatus.textContent = "Breez found a detour with a tested flight level because the previous route had none.";
+    } else if (levelBlocked && result.eta_minutes !== null && !levelDetour) {
+      detourStatus.textContent = "No detour with a tested flight level was found for this route.";
+    }
   } catch {
     if (!controller.signal.aborted) {
+      levelBlocked = true;
       text.textContent = "Aircraft review unavailable.";
       weatherText.textContent = "Route forecast unavailable.";
       altitudeText.textContent = "Altitude profile unavailable.";
@@ -751,7 +767,7 @@ async function restoreRouteDraft(type, draft, point) {
       if (result.status === "blocked") {
         detour = await simulateMission(mission, controller.signal, { detour: true });
         if (!detour) notice = "The saved detour is unavailable in the current check. The direct route is shown for review.";
-      } else notice = "The direct route now passes the FAA snapshot check. The saved detour is no longer needed.";
+      }
     }
     if (controller.signal.aborted) return;
     startingPoint = point;
@@ -774,6 +790,7 @@ function showRoute(mission, result, { detour, notice = "" } = {}) {
   briefings.clear();
   directRoute = result;
   alternateRoute = undefined;
+  levelDetour = undefined;
   findDetour.hidden = result.status !== "blocked";
   findDetour.disabled = false;
   detourStatus.textContent = notice;
@@ -889,7 +906,7 @@ function tripScheduleExpired(mission, result) {
 function renderReview() {
   const blocked = selectedRoute.status === "blocked";
   const expired = tripScheduleExpired(routeMission, selectedRoute);
-  const approvalUnavailable = blocked || expired || noticeOverlap || Boolean(contextRequest);
+  const approvalUnavailable = blocked || expired || noticeOverlap || levelBlocked || Boolean(contextRequest);
   if (noticeOverlap && reviews.get(selectedRoute) === "approved") reviews.delete(selectedRoute);
   const recorded = reviews.get(selectedRoute);
   const decision = approvalUnavailable && recorded === "approved" ? undefined : recorded;
@@ -904,11 +921,12 @@ function renderReview() {
     expired ? "Choose a later trip time to approve this simulation." :
     noticeOverlap ? "Only Hold is available because a mapped FAA restriction overlaps the planned window." :
     contextRequest ? "Checking current route context…" :
+    levelBlocked ? "Only Hold is available until Breez finds a tested flight level." :
     "Awaiting your decision.";
 }
 
 approveRoute.addEventListener("click", () => {
-  if (selectedRoute?.status !== "no_listed_overlap" || noticeOverlap || contextRequest) return;
+  if (selectedRoute?.status !== "no_listed_overlap" || noticeOverlap || levelBlocked || contextRequest) return;
   if (tripScheduleExpired(routeMission, selectedRoute)) {
     renderTripSchedule(routeMission, selectedRoute);
     renderReview();
@@ -944,6 +962,7 @@ briefingButton.addEventListener("click", async () => {
       body: JSON.stringify({
         origin: coordinates(origin), destination: coordinates(destination), confirmed: true,
         candidate: route === alternateRoute ? "detour" : "direct",
+        level_detour_points: route === levelDetour ? route.points : null,
         pickup: pickup === null ? null : new Date(pickup).toISOString(),
         dropoff: dropoff === null ? null : new Date(dropoff).toISOString(),
         include_weather: forecastReady,
@@ -971,7 +990,10 @@ briefingButton.addEventListener("click", async () => {
 
 function selectDetour(result) {
   alternateRoute = result;
-  routeChoice.options[1].textContent = "Shortest detour found · " + formatFlightDuration(result.eta_minutes);
+  routeChoice.options[0].textContent = directRoute.status === "blocked" ? "Direct route · review required" :
+    "Direct route · " + formatFlightDuration(directRoute.eta_minutes);
+  routeChoice.options[1].textContent = (result === levelDetour ? "Flight-level detour" : "Shortest detour found") +
+    " · " + formatFlightDuration(result.eta_minutes);
   routeChoiceLabel.hidden = false;
   routeChoice.value = "detour";
   findDetour.hidden = true;

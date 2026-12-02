@@ -17,7 +17,7 @@ from app.mission_contracts import BriefingRequest, ConciergeRequest, ExtractedMi
 from app.route_altitude import altitude_review
 from app.route_context import level_facts, recent_briefing_facts
 from app.route_geometry import route_samples
-from app.route_simulation import alternative_route, simulate_route
+from app.route_simulation import alternative_route, screen_route, simulate_route
 from app.route_weather import route_weather
 from app.trip_places import LOVEBIRD_NAME, is_lovebird_name
 
@@ -215,13 +215,21 @@ def route_briefing(payload: BriefingRequest, response: Response) -> RouteBriefin
     response.headers["Cache-Control"] = "no-store"
     try:
         direct = simulate_route(payload)
-        result = alternative_route(payload, direct=direct) if payload.candidate == "detour" else direct
+        if payload.candidate == "detour" and payload.level_detour_points:
+            points = payload.level_detour_points
+            reviewed = recent_briefing_facts(points, payload.pickup, payload.dropoff)
+            if (points[0] != direct.points[0] or points[-1] != direct.points[-1] or
+                    not reviewed or reviewed["flight_level_feet_above_ground"] is None):
+                raise HTTPException(409, "Review this detour again before requesting the briefing.")
+            result = screen_route(points)
+        else:
+            result = alternative_route(payload, direct=direct) if payload.candidate == "detour" else direct
     except OSError:
         raise HTTPException(503, "FAA airspace data is unavailable.") from None
     except ValueError as error:
         raise HTTPException(422, str(error)) from None
 
-    if result is None or (payload.candidate == "detour" and not direct.findings):
+    if result is None or (payload.candidate == "detour" and not direct.findings and not payload.level_detour_points):
         raise HTTPException(409, "There is no detour to explain for this route.")
 
     hit_ids = {finding.zone_id for finding in result.findings}
@@ -241,6 +249,8 @@ def route_briefing(payload: BriefingRequest, response: Response) -> RouteBriefin
     if payload.candidate == "detour":
         facts["direct_distance_miles"] = round(direct.distance_miles, 1)
         facts["direct_status"] = direct.status
+        if payload.level_detour_points:
+            facts["detour_reason"] = "The previous path had no usable tested flight level."
     reviewed = recent_briefing_facts(result.points, payload.pickup, payload.dropoff)
     if reviewed:
         facts.update(reviewed)
