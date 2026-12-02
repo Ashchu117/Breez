@@ -1,0 +1,17 @@
+{
+  "mcdonalds": [
+    {"name": "Big Mac", "description": "Two beef patties, special sauce, lettuce and cheese.", "options": ["No pickles", "No onions", "Extra sauce"]},
+    {"name": "Quarter Pounder with Cheese", "description": "A quarter-pound beef patty with cheese, pickles and onions.", "options": ["No pickles", "No onions", "No cheese"]},
+    {"name": "10-piece Chicken McNuggets", "description": "Ten breaded chicken nuggets with a choice of sauces.", "options": ["Barbecue sauce", "Sweet and sour sauce", "Honey mustard"]}
+  ],
+  "wendys": [
+    {"name": "Dave’s Single", "description": "A beef patty with cheese, lettuce, tomato and pickles.", "options": ["No pickles", "No onions", "No mayo"]},
+    {"name": "Baconator", "description": "Two beef patties with cheese and bacon.", "options": ["No ketchup", "No mayo", "Extra bacon"]},
+    {"name": "Spicy Chicken Sandwich", "description": "Spicy breaded chicken with lettuce, tomato and mayo.", "options": ["No lettuce", "No tomato", "No mayo"]}
+  ],
+  "burgerKing": [
+    {"name": "Whopper", "description": "A flame-grilled burger with lettuce, tomato, pickles and onions.", "options": ["No pickles", "No onions", "Add cheese"]},
+    {"name": "Bacon King", "description": "Two flame-grilled beef patties with bacon and cheese.", "options": ["No ketchup", "No mayo", "Extra bacon"]},
+    {"name": "Original Chicken Sandwich", "description": "Breaded chicken with lettuce and mayo on a sesame bun.", "options": ["No lettuce", "No mayo", "Add cheese"]}
+  ]
+}

@@ -12,10 +12,11 @@ For installation, AI configuration, and a judge-friendly walkthrough, see the [R
 | `POST /api/address-search` | Look up Florida street and address suggestions. |
 | `POST /api/route-simulation` | Calculate a simulated route and check horizontal overlap with the FAA snapshot. |
 | `POST /api/route-alternative` | Find a simulated detour or return `null` if none is found. |
-| `POST /api/route-briefing` | Explain the computed snapshot findings and selected demo lane when available. |
-| `POST /api/route-context` | Review the preview path and planned window for aircraft proximity, forecast points, demo altitude lanes, and published TFRs. |
+| `POST /api/route-briefing` | Explain the computed findings, forecast, and selected flight level when available. |
+| `POST /api/route-context` | Review the path and planned window for real and simulated traffic, forecast points, flight levels, and published TFRs. |
 | `GET /api/air-traffic` | Return deduplicated Florida aircraft positions and per-sector freshness. |
-| `GET /api/simulated-drones` | Return 160 repeatable synthetic tracks and their assigned demo altitude lanes. |
+| `GET /api/simulated-drones` | Return 160 repeatable synthetic tracks and their assigned flight levels. |
+| `GET /api/airspace-map` | Return a simplified statewide map layer from the bundled FAA snapshot. |
 
 The browser keeps drafts in tab storage. Drafts omit exact device coordinates. Reopening a route draft runs the check against the available FAA snapshot. AI requests are sent to OpenRouter, and external lookups may send search inputs to the relevant data provider.
 
@@ -33,7 +34,7 @@ The browser keeps drafts in tab storage. Drafts omit exact device coordinates. R
 | Listed structures | [FAA Daily Digital Obstacle File](https://www.faa.gov/air_traffic/flight_info/aeronav/digital_products/dailydof/) for published obstacle and building heights near the path. The bundle is a Florida subset and does not represent all buildings. |
 | Temporary restrictions | [FAA TFR service](https://tfr.faa.gov/) for mapped notice geometry and published windows. Missing, recurring, or unresolved times are identified separately. The interface links to [FAA NOTAM Search](https://notams.aim.faa.gov/notamSearch/) for broader notices. |
 
-The aircraft proximity check uses fresh observations near the candidate path. It cannot predict future traffic or determine aircraft separation. The lane check uses timed encounters against synthetic tracks and a buffer around listed obstacles. Static airspace remains conservatively screened in two dimensions, even when a displayed vertical comparison is outside the sampled altitude band.
+Aircraft proximity uses recent observations near the candidate path. The browser checks the shared snapshot every five seconds with a conditional request. The upstream refresh remains subject to the feed quota. The flight-level check uses timed encounters against simulated tracks and a buffer around listed obstacles. Blue dashed lines show geometric crossings even when travel times differ. Static airspace screening uses the full shapes in two dimensions.
 
 ## Refresh the bundled data
 

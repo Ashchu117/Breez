@@ -1,9 +1,7 @@
-import { distanceLabel, isPlace, normalized } from "./places.js?v=8";
-import { chains, restaurantLocations } from "./restaurants.js?v=3";
+import { distanceLabel, isPlace, normalized } from "./places.js?v=16";
+import { chains, restaurantLocations } from "./restaurants.js?v=4";
 import { simulateMission } from "./simulation.js?v=3";
-
-const menu = ["Food item 1", "Food item 2", "Food item 3"];
-const options = ["Custom option 1", "Custom option 2", "Custom option 3"];
+import menus from "./food-menu.json?v=1" with { type: "json" };
 
 export function readFoodMission(mission) {
   if (mission?.mode !== "delivery" || mission.source !== "mock-menu" ||
@@ -11,10 +9,16 @@ export function readFoodMission(mission) {
       (mission.destination !== null && !isPlace(mission.destination)) ||
       !["As soon as possible", "Within one hour"].includes(mission.timing) ||
       !Array.isArray(mission.items) || !mission.items.length) return null;
-  const validItems = mission.items.every((item) => menu.includes(item?.name)
-    && Number.isInteger(item.quantity) && item.quantity >= 1 && item.quantity <= 9
-    && Array.isArray(item.options) && item.options.every((option) => options.includes(option)));
-  return validItems ? mission : null;
+  const menu = menus[mission.chainId];
+  const items = [];
+  for (const item of mission.items) {
+    if (!Number.isInteger(item?.quantity) || item.quantity < 1 || item.quantity > 9 || !Array.isArray(item.options)) return null;
+    const previous = /^Food item ([1-3])$/.exec(item.name);
+    const product = previous ? menu[Number(previous[1]) - 1] : menu.find(entry => entry.name === item.name);
+    if (!product || (!previous && !item.options.every(option => product.options.includes(option)))) return null;
+    items.push({ ...item, name: product.name, options: previous ? [] : item.options });
+  }
+  return { ...mission, items };
 }
 
 export function createFoodOrder({ onBackToModes, onSave, onRoute }) {
@@ -123,17 +127,29 @@ export function createFoodOrder({ onBackToModes, onSave, onRoute }) {
   }
 
   function showMenu() {
-    show("menu", chains[chainId].name + " mock menu");
+    show("menu", chains[chainId].name + " menu");
     dialog.querySelector("#menu-location").textContent = pickup.address;
+    menuItems.replaceChildren(...menus[chainId].map(item =>
+      lineButton(item.name, item.description, () => customizeItem(item))));
     const count = cart.reduce((total, item) => total + item.quantity, 0);
     review.disabled = !count;
     review.textContent = count ? "Review order (" + count + ")" : "Review order";
   }
 
-  function customizeItem(name) {
-    activeItem = name;
+  function customizeItem(item) {
+    activeItem = item.name;
     customize.reset();
-    show("item", name);
+    optionList.querySelectorAll("label").forEach(label => label.remove());
+    for (const option of item.options) {
+      const label = document.createElement("label");
+      const input = document.createElement("input");
+      input.type = "checkbox";
+      input.name = "custom-option";
+      input.value = option;
+      label.append(input, option);
+      optionList.append(label);
+    }
+    show("item", item.name);
   }
 
   function showCart() {
@@ -170,16 +186,6 @@ export function createFoodOrder({ onBackToModes, onSave, onRoute }) {
       chainId = id;
       showBranches();
     }));
-  }
-  for (const item of menu) menuItems.append(lineButton(item, "Customize", () => customizeItem(item)));
-  for (const option of options) {
-    const label = document.createElement("label");
-    const input = document.createElement("input");
-    input.type = "checkbox";
-    input.name = "custom-option";
-    input.value = option;
-    label.append(input, option);
-    optionList.append(label);
   }
 
   function showConcierge(fromPicker = false) {
@@ -218,15 +224,20 @@ export function createFoodOrder({ onBackToModes, onSave, onRoute }) {
       conversation = result;
       const namedChain = normalized(result.origin ?? "");
       const chain = Object.keys(chains).find((id) => namedChain.includes(normalized(chains[id].name)));
-      const cargo = result.cargo?.map((item) => ({
-        name: menu.find((name) => normalized(name) === normalized(item.name)),
-        quantity: item.quantity,
-        options: item.options.map((option) => options.find((name) => normalized(name) === normalized(option))),
-      }));
+      const menu = menus[chain];
+      const cargo = menu && result.cargo?.map((item) => {
+        const product = menu.find(entry => normalized(entry.name) === normalized(item.name));
+        return {
+          name: product?.name,
+          quantity: item.quantity,
+          options: item.options.map(option => product?.options.find(name => normalized(name) === normalized(option))),
+        };
+      });
       message.value = "";
       if (!chain) conciergeStatus.textContent = "Which chain should we use: McDonald’s, Wendy’s, or Burger King?";
       else if (!cargo?.length || cargo.some((item) => !item.name || item.quantity > 9 || item.options.includes(undefined))) {
-        conciergeStatus.textContent = "Choose Food item 1, 2, or 3, up to 9 per item. Custom options 1, 2, and 3 are available.";
+        conciergeStatus.textContent = "Choose " + menu.map(item => item.name).join(", ") +
+          ". You can also browse the menu to see available customizations.";
       } else if (!result.timing) conciergeStatus.textContent = "As soon as possible, or within one hour?";
       else {
         chainId = chain;

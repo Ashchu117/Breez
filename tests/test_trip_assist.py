@@ -5,9 +5,33 @@ from fastapi import Response
 
 from app.concierge import trip_assist
 from app.mission_contracts import TripAssistRequest, TripAssistResult, TripIntent
+from app.trip_places import TripPlacesRequest, place_suggestions, trip_places
 
 
 class TripAssistTests(TestCase):
+    def test_lovebird_proximity_reply_keeps_destination_and_uses_florida_poly(self):
+        region = {"lat": 28.1477, "lon": -81.8488}
+        with patch("app.concierge.request_model") as model:
+            brand = trip_assist(TripAssistRequest(message="lovebird"), Response())
+            previous = brand.model_copy(update={"city": "Winter Haven", "follow_up": "Which city?"})
+            for reply in ("closest to me", "near me", "the nearest one", "around me"):
+                intent = trip_assist(TripAssistRequest(message=reply, previous=previous), Response())
+                self.assertIsNone(intent.city)
+                self.assertIsNone(intent.follow_up)
+                self.assertEqual(intent.destination, brand.destination)
+            model.assert_not_called()
+        for keyword in ("Lovebird", "Lovebird Almost Famous Chicken"):
+            search = TripPlacesRequest(keyword=keyword, region=region)
+            manual = place_suggestions(search, Response()).places
+            ai = trip_places(search, Response())
+            self.assertEqual(manual, ai)
+            self.assertEqual(len(ai), 2)
+            self.assertIn("Winter Haven", ai[0].address)
+            self.assertIn("Lakeland", ai[1].address)
+        winter_haven = trip_places(TripPlacesRequest(keyword="LoveBird", city="Winter Haven", region=region), Response())
+        self.assertEqual(len(winter_haven), 1)
+        self.assertIn("Winter Haven", winter_haven[0].address)
+
     def mechanic(self, follow_up=None):
         return TripIntent(destination=None, category="car_repair", city="Lakeland", follow_up=follow_up)
 

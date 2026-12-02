@@ -3,10 +3,16 @@ from unittest import TestCase
 from unittest.mock import patch
 
 from app.mission_contracts import Coordinates
-from app.route_weather import FIELDS, forecast_sample, value_at
+from app.route_weather import FIELDS, forecast_sample, value_at, weather_overview
 
 
 class RouteWeatherTests(TestCase):
+    def test_overview_uses_sequence_of_conditions_and_marks_forecast_gaps(self):
+        result = weather_overview([{"condition": kind} for kind in ("clear", "unknown", "rain", "cloudy", "clear")])
+        self.assertIn("partway through", result)
+        self.assertIn("drier toward the end", result)
+        self.assertIn("coverage is incomplete", result)
+
     def test_sample_uses_forecast_period_and_preserves_missing_metrics(self):
         valid = "2026-12-01T17:00:00+00:00/PT2H"
         fields = dict.fromkeys(FIELDS) | {"elevation": {"unitCode": "wmoUnit:m", "value": 30},

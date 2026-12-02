@@ -9,10 +9,10 @@
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@5.12.0/dist/maplibre-gl.css"
         integrity="sha384-mnM9NG1099tBMNxdDQNDKIxYcn/fmqQXFJvbT5l1MsrWvzfxBEffceBsw75/cW2R" crossorigin="anonymous">
   <link rel="icon" href="/static/breez-favicon.ico" type="image/x-icon">
-  <link rel="stylesheet" href="/static/breez.css?v=30">
+  <link rel="stylesheet" href="/static/breez.css?v=31">
   <script defer src="https://cdn.jsdelivr.net/npm/maplibre-gl@5.12.0/dist/maplibre-gl.js"
           integrity="sha384-7+0QVD3+GoeOjaW35yTmpj0FR1K45ugw4ZUY0qEFomHSmAude6e9nB6/Xy5aPnzQ" crossorigin="anonymous"></script>
-  <script type="module" src="/static/home.js?v=41"></script>
+  <script type="module" src="/static/home.js?v=42"></script>
 </head>
 <body>
   <header class="site-header">
@@ -93,8 +93,9 @@
         <div class="route-legend-items">
           <span><i id="route-line-key" aria-hidden="true"></i><span id="route-line-label">Candidate route</span></span>
           <span id="route-zone-key" hidden><i class="route-zone-swatch" aria-hidden="true"></i>FAA restricted area</span>
-          <span><i class="route-aircraft-swatch" aria-hidden="true"></i>Aircraft</span>
-          <span><i class="route-drone-swatch" aria-hidden="true"></i>Simulated drone</span>
+          <span><canvas class="route-traffic-icon" width="32" height="32" data-traffic-icon="observed-plane" aria-hidden="true"></canvas>Real aircraft</span>
+          <span><canvas class="route-traffic-icon" width="32" height="32" data-traffic-icon="sim-drone" aria-hidden="true"></canvas>Simulated drone</span>
+          <span id="route-drone-path-key" hidden><i class="route-drone-path-swatch" aria-hidden="true"></i>Intersecting drone path</span>
         </div>
       </section>
     </div>
@@ -126,7 +127,7 @@
           <h3 id="briefing-title">AI briefing</h3>
           <button class="text-button route-review-button" id="request-briefing" type="button"><span aria-hidden="true">✦</span> Explain this route</button>
           <p class="form-note" id="briefing-text" role="status"></p>
-          <p class="form-note">The AI explanation uses the published airspace check and can describe the selected simulated drone lane.</p>
+          <p class="form-note">The AI can explain the route, forecast, and selected flight level.</p>
         </section>
         <section class="route-step" aria-labelledby="review-title">
           <h3 id="review-title">Human review</h3>
@@ -144,23 +145,24 @@
         <div id="route-eta-row"><dt>Estimated flight time</dt><dd id="route-eta"></dd></div>
       </dl>
       <section class="route-review" aria-labelledby="route-observations-title">
-        <h3 id="route-observations-title">Aircraft near this route</h3>
+        <h3 id="route-observations-title">Traffic near this route</h3>
         <p class="form-note" id="route-aircraft-review" role="status"></p>
-        <p class="form-note">Position snapshot only. Coverage varies and positions do not predict conflicts.</p>
+        <p class="form-note">Real aircraft reports show recent positions. Blue dashed lines mark where simulated drone paths cross this route, even if the vehicles pass at different times.</p>
       </section>
       <section class="route-review" aria-labelledby="route-weather-title">
         <h3 id="route-weather-title">Route weather forecast</h3>
         <p class="form-note" id="route-weather-review" role="status"></p>
-        <ul class="route-context-list" id="route-weather-samples"></ul>
+        <ol class="route-weather-strip" id="route-weather-samples" aria-label="Weather along your trip"></ol>
+        <p class="form-note" id="route-weather-detail" role="status"></p>
       </section>
       <section class="route-review" aria-labelledby="route-altitude-title">
-        <h3 id="route-altitude-title">Simulated altitude lanes</h3>
+        <h3 id="route-altitude-title">Simulated flight levels</h3>
         <p class="form-note" id="route-altitude-review" role="status"></p>
         <details>
-          <summary>Lane results and altitude profile</summary>
+          <summary>Flight levels and ground height</summary>
           <ul class="route-context-list" id="route-lanes"></ul>
           <table class="route-profile">
-            <thead><tr><th>Route</th><th>Grid ground MSL</th><th>Demo lane MSL</th></tr></thead>
+            <thead><tr><th>Route</th><th>Ground above sea level</th><th>Flight above sea level</th></tr></thead>
             <tbody id="route-altitude-profile"></tbody>
           </table>
         </details>
@@ -292,7 +294,7 @@
       <p class="form-note">Tell Breez the chain, what you want, and when. Use public places in your message.</p>
       <label for="concierge-message">Your order</label>
       <input id="concierge-message" required maxlength="1000" autocomplete="off"
-             placeholder="Two Food item 1s from Wendy’s within an hour">
+             placeholder="Two Baconators from Wendy’s within an hour">
       <p class="search-status" id="concierge-status" role="status"></p>
       <button class="save" type="submit">Continue</button>
     </form>
@@ -311,7 +313,7 @@
     </section>
     <section data-food-step="menu" hidden>
       <p class="form-note" id="menu-location"></p>
-      <p class="form-note">This demo menu uses placeholder items.</p>
+      <h3 class="menu-heading">Featured items</h3>
       <ul class="food-choices" id="mock-menu"></ul>
       <button class="save" id="review-order" type="button">Review order</button>
     </section>

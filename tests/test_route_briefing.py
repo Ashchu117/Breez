@@ -51,8 +51,8 @@ class RouteBriefingTests(TestCase):
             route_briefing(request, Response())
         assessment.assert_called_once()
         prompt = json.loads(provider.call_args.args[0])["messages"][-1]["content"]
-        self.assertEqual(json.loads(prompt)["simulated_drone_lane_agl_ft"], 225)
-        self.assertEqual(json.loads(prompt)["simulated_close_passes_in_lower_lanes"], 2)
+        self.assertEqual(json.loads(prompt)["flight_level_feet_above_ground"], 225)
+        self.assertTrue(json.loads(prompt)["other_levels_with_simulated_traffic"])
 
     def test_missing_detour_never_calls_provider(self):
         request = self.request("detour", (28.61222, -80.80755), (28.3186, -80.6094))

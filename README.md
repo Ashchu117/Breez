@@ -9,16 +9,16 @@ Breez is an Advanced Air Mobility prototype for the 2026 Florida Tech Showcase A
 ## Try a trip or delivery
 
 - **Go somewhere.** Choose **Use AI** and use Florida Polytechnic University as your start. Try “Take me to a coffee shop near me tomorrow at 10 a.m.” Pick a result and select **Simulate trip route**. The planner supports a requested pickup time or arrival deadline.
-- **Order food.** Choose **Use AI** and use Florida Polytechnic University as your drop-off. Try “I'd like two Food item 1s from Wendy’s with Custom option 1.” Confirm the branch and cart, then select **Simulate delivery route**. The restaurants represent pickup locations and the menu uses demo items.
+- **Order food.** Choose **Use AI** and use Florida Polytechnic University as your drop-off. Try “I'd like two Baconators from Wendy’s, no mayo, within one hour.” Confirm the branch and cart, then select **Simulate delivery route**. The three featured dishes per chain are for demo orders.
 - **Review a route.** For an airspace-overlap example, try a manual trip from Titusville to Cocoa Beach. If offered, select **Find a detour** to see another candidate. Select **Explain this route** for an AI briefing, then record **Approve for simulation** or **Hold**. Trip and order drafts can be saved in the current browser tab.
 
 ## How it works
 
 1. **AI interprets the request.** The concierge extracts destinations, categories, timing, and order details into validated fields. It asks for missing information when needed. Users can also enter the details manually.
 2. **Breez finds places and computes routes.** Trip search ranks Florida results using a bundled SQLite index with category aliases, prefix and typo matching, and distance. Addresses and unindexed names can fall back to Photon and U.S. Census services. Restaurant lookup uses mapped chain locations with a small local fallback. The Python engine checks route geometry against a dated FAA snapshot, looks for a detour when applicable, and estimates travel time.
-3. **A person reviews the result.** The LLM explains computed findings, including the simulated drone lane when one is selected. The map shows observed aircraft and 160 synthetic drones, with clusters that expand as you zoom in. Route review shows aircraft-feed freshness, sampled weather and elevations, listed obstacles, and mapped FAA temporary restrictions.
+3. **A person reviews the result.** The LLM explains computed findings, including the forecast and selected flight level when available. The map shows observed aircraft and 160 simulated drones, with clusters that expand as you zoom in. Route review shows aircraft-feed freshness, intersecting simulated drone paths, sampled weather and elevations, listed obstacles, and mapped FAA temporary restrictions.
 
-**Simulation scope.** Breez checks horizontal overlap against a bundled FAA snapshot and compares mapped TFR notices with the planned window. It uses observed aircraft positions for proximity context and synthetic drone tracks for timed encounters in demo lanes. Forecast and terrain samples, published obstacle records, and mapped TFRs have coverage limits. The estimated flight time assumes 40 mph and excludes takeoff, landing, and loading. Breez simulates planning and review. Real flight clearance, booking, payment, and dispatch are outside the prototype.
+**Simulation scope.** Breez checks horizontal overlap against a bundled FAA snapshot and compares mapped TFR notices with the planned window. It uses observed aircraft positions for proximity and simulated drone tracks for timed encounters at different flight levels. Forecast and terrain samples, published obstacle records, and mapped TFRs have coverage limits. The estimated flight time assumes 40 mph and excludes takeoff, landing, and loading. Breez simulates planning and review. Real flight clearance, booking, payment, and dispatch are outside the prototype.
 
 ## Run locally
 

@@ -3,11 +3,6 @@ import { floridaBounds, floridaPoly, isInFlorida, regionalPoint } from "./geogra
 const PHOTON_URL = "https://photon.komoot.io/api/";
 const NUMBERED_ADDRESS = /^(\d+[a-z]?(?:-\d+)?)\s+(.+)$/i;
 const ROAD_ENDING = /\b(?:alley|aly|avenue|ave|boulevard|blvd|causeway|cswy|circle|cir|court|ct|drive|dr|highway|hwy|lane|ln|parkway|pkwy|place|pl|road|rd|street|st|terrace|ter|trail|trl|way|walk|loop|pike)\b|\b(?:us|sr|cr)\s*[- ]?\d+/i;
-const localPlaces = [
-  // Addresses from lovebirdeats.com. Winter Haven is geocoded by the US Census Bureau.
-  { name: "LoveBird Almost Famous Chicken", address: "2101 South Florida Avenue, Lakeland, FL", lat: 28.0183316, lon: -81.9573739 },
-  { name: "LoveBird Almost Famous Chicken", address: "199 6th Street NW, Winter Haven, FL", lat: 28.0238877, lon: -81.7330421 },
-];
 const deerfieldStreet = {
   name: "Little Harbor Way (NE 11th Way)", address: "Deerfield Beach, FL",
   area: "Deerfield Beach", lat: 26.320687, lon: -80.0893207, kind: "street",
@@ -70,10 +65,16 @@ function sameLocation(first, second) {
     if (isDeerfieldStreet(first) && isDeerfieldStreet(second)) return true;
     if (first.street && first.area && addressKey(first) === addressKey(second)) return true;
   }
-  return normalized(first.name) === normalized(second.name) && distanceMiles(first, second) < 0.01;
+  if (normalized(first.name) !== normalized(second.name)) return false;
+  const address = first.address.trim();
+  const firstNumber = address.match(/^\d+[a-z]?\b/i)?.[0];
+  const secondNumber = second.address.trim().match(/^\d+[a-z]?\b/i)?.[0];
+  if (firstNumber && secondNumber && firstNumber !== secondNumber) return false;
+  return (firstNumber && streetKey(address) === streetKey(second.address)) ||
+    distanceMiles(first, second) < 0.065;
 }
 
-function mergePlaces(places) {
+export function mergePlaces(places) {
   const unique = [];
   for (const place of places) {
     if (!unique.some((existing) => sameLocation(existing, place))) unique.push(place);
@@ -271,8 +272,7 @@ export async function searchPlaces(query, signal, origin, preview = () => {}) {
   if (!NUMBERED_ADDRESS.test(query) && !deerfieldCompletion(query)) {
     try {
       const local = await localPlaceRequest("/api/place-suggestions", { keyword: query }, origin, signal);
-      const known = localPlaces.filter(place => normalized(place.name).startsWith(normalized(query)));
-      const results = mergePlaces([...known, ...local.places]);
+      const results = mergePlaces(local.places.filter(isPlace));
       if (results.length || !local.allow_fallback) return { places: results, partial: false };
     } catch (error) {
       if (signal.aborted) throw error;
@@ -291,7 +291,7 @@ async function searchExternalPlaces(query, signal, origin, preview) {
   const fragment = address?.[2] ?? query;
   const alias = deerfieldCompletion(fragment);
   const usesLittleHarbor = alias === "Little Harbor Way";
-  const known = address ? [] : localPlaces.filter((place) => normalized(place.name).startsWith(normalized(query)));
+  const known = [];
   if (alias && !address) known.unshift(deerfieldStreet);
 
   const requestSignal = AbortSignal.any([signal, AbortSignal.timeout(7000)]);

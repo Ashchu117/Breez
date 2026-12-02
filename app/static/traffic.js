@@ -1,6 +1,6 @@
 import { floridaPoly } from "./geography.js?v=1";
-import { installRouteOverlay, routeExtent } from "./delivery-map.js?v=2";
-import { installTrafficLayer } from "./traffic-layer.js?v=1";
+import { installRouteOverlay, routeExtent } from "./delivery-map.js?v=3";
+import { installTrafficLayer } from "./traffic-layer.js?v=2";
 
 const title = document.querySelector("#traffic-area");
 const trafficStatus = document.querySelector("#traffic-status");
@@ -63,6 +63,7 @@ export function startMap() {
   let center = floridaPoly;
   let drawTraffic;
   let lastSnapshot;
+  let trafficVersion;
   let deliveryMarkers = [];
   let deliveryBounds;
   let deliveryRoute;
@@ -137,13 +138,16 @@ export function startMap() {
     if (lastSnapshot && !isRecent(lastSnapshot)) {
       clearMarkers();
       lastSnapshot = undefined;
+      trafficVersion = undefined;
       setTrafficStatus("Refreshing aircraft positions…", "Updating aircraft…");
     }
     try {
       const response = await fetch("/api/air-traffic", {
         cache: "no-store",
+        headers: trafficVersion ? { "If-None-Match": trafficVersion } : {},
         signal: AbortSignal.any([controller.signal, AbortSignal.timeout(12500)]),
       });
+      if (response.status === 304) return;
       if (!response.ok) throw new Error("Aircraft feed unavailable");
       const snapshot = await response.json();
       if (controller.signal.aborted) return;
@@ -153,9 +157,11 @@ export function startMap() {
       }
 
       lastSnapshot = snapshot;
+      trafficVersion = response.headers.get("ETag");
       showTrafficStatus(snapshot, snapshot.delayed === true);
     } catch {
       if (controller.signal.aborted) return;
+      trafficVersion = undefined;
       if (isRecent(lastSnapshot)) showTrafficStatus(lastSnapshot, true);
       else {
         lastSnapshot = undefined;
@@ -188,11 +194,11 @@ export function startMap() {
     }));
     retryTraffic.addEventListener("click", refreshTraffic);
     refreshTraffic();
-    window.setInterval(refreshTraffic, 60_000);
+    window.setInterval(refreshTraffic, 5000);
     document.addEventListener("visibilitychange", refreshTraffic);
   });
 
-  return (point, destination, result, labels = ["Pickup", "Drop-off"]) => {
+  const update = (point, destination, result, labels = ["Pickup", "Drop-off"]) => {
     deliveryRoute = result;
     map.resize();
     center = point;
@@ -203,4 +209,8 @@ export function startMap() {
     drawRoute?.(result);
     moveToArea();
   };
+  update.setDronePaths = (result, paths) => {
+    if (deliveryRoute === result) drawRoute?.(result, paths);
+  };
+  return update;
 }

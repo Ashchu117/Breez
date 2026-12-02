@@ -3,7 +3,7 @@ from unittest import TestCase
 from unittest.mock import patch
 
 from app.mission_contracts import Coordinates
-from app.route_context import RouteContextRequest, aircraft_review, route_samples
+from app.route_context import RouteContextRequest, aircraft_review, route_samples, simulated_traffic
 
 
 class RouteContextTests(TestCase):
@@ -39,3 +39,17 @@ class RouteContextTests(TestCase):
         self.assertEqual(samples[0][1], points[0])
         self.assertAlmostEqual(samples[1][1].lon, -81.7)
         self.assertAlmostEqual(samples[-1][1].lon, points[-1].lon)
+
+    def test_simulated_crossing_narrows_to_relevant_path_and_counts_nearby_drones(self):
+        crossing = {
+            "id": "SIM-001", "start": {"lat": 28.04, "lon": -81.93}, "end": {"lat": 28.06, "lon": -81.93},
+            "period_seconds": 200, "phase_seconds": 0, "altitude_agl_ft": 150,
+        }
+        distant = {**crossing, "id": "SIM-002", "start": {"lat": 29, "lon": -82}, "end": {"lat": 29, "lon": -81}}
+        with patch("app.route_context.fleet", return_value=[crossing, distant]):
+            result = simulated_traffic(self.points, self.now)
+        self.assertEqual(result["nearby"], 1)
+        self.assertEqual(len(result["overlap_paths"]), 1)
+        path = result["overlap_paths"][0]
+        self.assertGreater(path[0][1], crossing["start"]["lat"])
+        self.assertLess(path[-1][1], crossing["end"]["lat"])

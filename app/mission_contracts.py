@@ -126,6 +126,7 @@ class TripRouteRequest(ConfirmedRoute):
 class BriefingRequest(ConfirmedRoute):
     candidate: Literal["direct", "detour"]
     pickup: AwareDatetime | None = None
+    include_weather: bool = False
 
 
 class RouteBriefing(Contract):

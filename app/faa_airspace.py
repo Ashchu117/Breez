@@ -5,11 +5,14 @@ import json
 from functools import lru_cache
 from pathlib import Path
 
+from fastapi import APIRouter, Response
+
 from app.florida import inside_ring
 from app.mission_contracts import AirspaceRestriction, Coordinates
 
 
 SNAPSHOT = Path(__file__).parent / "data" / "faa-airspace.json.gz"
+router = APIRouter(prefix="/api")
 
 
 def bounds(points):
@@ -72,3 +75,30 @@ def nearby_airspace(points, margin=0.05):
 def airspace_in_extent(viewport):
     retrieved_at, areas = load_airspace()
     return retrieved_at, [area for extent, area in areas if overlaps(viewport, extent)]
+
+
+def overview_ring(ring):
+    points = [ring[0]]
+    for point in ring[1:-1]:
+        previous = points[-1]
+        if abs(previous[0] - point[0]) + abs(previous[1] - point[1]) >= .003:
+            points.append(point)
+    return [*points, ring[-1]] if len(points) >= 3 else ring
+
+
+@lru_cache(maxsize=1)
+def overview_bytes(version):
+    _, areas = read_airspace(version)
+    return json.dumps({"type": "FeatureCollection", "features": [
+        {"type": "Feature", "properties": {"name": area.name}, "geometry": {
+            "type": "MultiPolygon", "coordinates": [
+                [overview_ring(ring) for ring in polygon] for polygon in area.polygons
+            ],
+        }} for _, area in areas
+    ]}, separators=(",", ":")).encode()
+
+
+@router.get("/airspace-map")
+def airspace_map():
+    return Response(overview_bytes(SNAPSHOT.stat().st_mtime_ns), media_type="application/geo+json",
+                    headers={"Cache-Control": "public, max-age=3600"})

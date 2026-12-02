@@ -42,13 +42,17 @@ class AircraftFeedTests(TestCase):
             ]},
         ]
         with patch.object(air_traffic, "read_snapshot", side_effect=records) as fetch:
-            result = air_traffic.air_traffic(Response())
+            response = Response()
+            result = air_traffic.air_traffic(response)
             self.assertEqual(result["scope"], "florida")
             self.assertEqual(result["observed_at"], 999_000)
             self.assertFalse(result["delayed"])
             self.assertEqual(result["aircraft"], records[1]["aircraft"])
             self.assertEqual(fetch.call_count, 2)
             self.assertEqual(air_traffic.air_traffic(Response()), result)
+            unchanged = air_traffic.air_traffic(Response(), response.headers["etag"])
+            self.assertEqual(unchanged.status_code, 304)
+            self.assertEqual(unchanged.body, b"")
             self.assertEqual(fetch.call_count, 2)
 
     def test_partial_coverage_is_visible_and_expired_snapshot_is_removed(self):

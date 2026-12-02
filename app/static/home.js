@@ -1,9 +1,9 @@
-import { createPlaceSearch, isPlace, searchPlaces } from "./places.js?v=15";
+import { createPlaceSearch, isPlace, searchPlaces } from "./places.js?v=16";
 import { floridaPoly, isInFlorida } from "./geography.js?v=1";
-import { startMap } from "./traffic.js?v=11";
-import { createFoodOrder, readFoodMission } from "./food-order.js?v=9";
+import { startMap } from "./traffic.js?v=12";
+import { createFoodOrder, readFoodMission } from "./food-order.js?v=10";
 import { simulateMission } from "./simulation.js?v=3";
-import { findTripPlaces, tripCategoryName } from "./trip-places.js?v=10";
+import { findTripPlaces, tripCategoryName } from "./trip-places.js?v=11";
 import { formatLocalInput, parseLocalInput, normalizeSchedule, estimateTripTimes, formatFlightDuration } from "./trip-schedule.js?v=2";
 
 const planTypes = {
@@ -377,7 +377,11 @@ function showTripQuestion(intent) {
   tripAssistSubmit.textContent = question ? "Send answer" : "Find destination";
   tripAssistChoices.replaceChildren();
   if (!question) return;
-  for (const reply of new Set(intent.reply_options ?? [])) {
+  const replies = new Set(intent.reply_options ?? []);
+  if ((intent.destination || intent.category) && /\b(city|area|location|where)\b/i.test(question)) {
+    replies.add("Closest to me");
+  }
+  for (const reply of replies) {
     const button = document.createElement("button");
     button.type = "button";
     button.className = "text-button";
@@ -532,6 +536,8 @@ let alternateRoute;
 let detourRequest;
 let contextRequest;
 let noticeOverlap = false;
+let forecastReady = false;
+const weatherClock = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
 
 async function renderRouteContext(mission, result) {
   contextRequest?.abort();
@@ -540,16 +546,20 @@ async function renderRouteContext(mission, result) {
   const text = document.querySelector("#route-aircraft-review");
   const weatherText = document.querySelector("#route-weather-review");
   const weatherList = document.querySelector("#route-weather-samples");
+  const weatherDetails = document.querySelector("#route-weather-detail");
   const altitudeText = document.querySelector("#route-altitude-review");
   const laneList = document.querySelector("#route-lanes");
   const profile = document.querySelector("#route-altitude-profile");
   const noticesText = document.querySelector("#route-notices-review");
   const noticesList = document.querySelector("#route-notices-list");
   noticeOverlap = false;
+  forecastReady = false;
   text.textContent = "Checking regional aircraft observations…";
   weatherText.textContent = "Checking the forecast along the route…";
   weatherList.replaceChildren();
-  altitudeText.textContent = "Checking simulated drone lanes and listed obstacles…";
+  weatherDetails.textContent = "";
+  document.querySelector("#route-drone-path-key").hidden = true;
+  altitudeText.textContent = "Checking flight levels, simulated drones, and listed obstacles…";
   laneList.replaceChildren();
   profile.replaceChildren();
   noticesText.textContent = "Checking published FAA temporary restrictions…";
@@ -563,25 +573,29 @@ async function renderRouteContext(mission, result) {
       signal: AbortSignal.any([controller.signal, AbortSignal.timeout(25_000)]),
     });
     if (!response.ok) throw new Error("Route checks unavailable");
-    const { aircraft, weather, altitude, notices } = await response.json();
+    const { aircraft, simulated, weather, altitude, notices } = await response.json();
     if (controller.signal.aborted) return;
     const coverage = aircraft.fresh_sectors + "/" + aircraft.total_sectors + " fresh Florida sectors.";
     const freshness = aircraft.observed_at
       ? " Oldest available snapshot: " + scheduledTimeFormat.format(aircraft.observed_at) + "." : "";
     const status = {
       future_snapshot_only: "Current observations cannot screen a future trip.",
-      stale: "Aircraft observations are too old for screening.",
-      unavailable: "Fresh aircraft coverage for this route is unavailable.",
-      partial: "Only part of this route has fresh coverage.",
-      complete: "Fresh feed coverage for the sampled route.",
+      stale: "Real aircraft reports are out of date.",
+      unavailable: "Fresh reports for real aircraft are unavailable here.",
+      partial: "Real aircraft reports cover part of this route.",
+      complete: "Real aircraft reports cover the sampled route.",
     }[aircraft.status];
     const contacts = aircraft.contact_count === undefined ? "" :
       " " + aircraft.contact_count + " observed aircraft within " + aircraft.corridor_nm + " NM of the path.";
     const closest = aircraft.contacts[0];
     const proximity = closest ? " Nearest observation: " + closest.distance_nm + " NM from the path" +
       (closest.altitude_ft === null ? "." : " at a reported barometric altitude of " + closest.altitude_ft + " ft.") : "";
-    text.textContent = status + contacts + proximity + " " + coverage + freshness;
-    renderWeather(weather, weatherText, weatherList);
+    text.textContent = simulated.nearby + " simulated drones within about a mile of this path now. " +
+      status + contacts + proximity + " " + coverage + freshness;
+    updateMap.setDronePaths?.(result, simulated.overlap_paths);
+    document.querySelector("#route-drone-path-key").hidden = !simulated.overlap_paths.length;
+    forecastReady = weather.status !== "unavailable";
+    renderWeather(weather, weatherText, weatherList, weatherDetails);
     renderAltitude(altitude, altitudeText, laneList, profile);
     renderNotices(notices, noticesText, noticesList);
     noticeOverlap = notices.matches.some(match => match.applicability === "window_overlap");
@@ -598,6 +612,13 @@ async function renderRouteContext(mission, result) {
       if (selectedRoute === result) renderReview();
     }
   }
+}
+
+function readableAltitude(value) {
+  return value.replace(/-?\d+\s+UNLTD\b|\bUNLTD\b/g, "No upper limit")
+    .replace(/\s*(?:FT|')\s*(AGL|SFC)\b/i, " ft above ground")
+    .replace(/\s*FT\s*MSL\b/i, " ft above sea level")
+    .replace(/(\d+)\s+FL STD\b/i, (_, level) => "flight level " + level + " (standard pressure)");
 }
 
 function renderNotices(notices, status, list) {
@@ -624,21 +645,22 @@ function renderNotices(notices, status, list) {
 
 function renderAltitude(altitude, status, list, profile) {
   const { selected_agl_ft: lane, obstacle_date: date, listed_buildings: buildings } = altitude;
-  status.textContent = (lane === null ? "No demo lane was selected." : "Selected demo lane: " + lane + " ft above ground.") +
+  status.textContent = (lane === null ? "No flight level was selected." : "Selected flight level: " + lane + " ft above ground.") +
     (date ? " FAA obstacle file " + date + " · " + buildings + " listed buildings near the path." : " FAA obstacle data unavailable.");
   for (const entry of altitude.lanes) {
     const item = document.createElement("li");
-    const drones = entry.drone_encounters === null ? "timed drone review unavailable" :
-      entry.drone_encounters + " simulated close passes";
-    const obstacles = entry.listed_obstacles === null ? "obstacles unknown" : entry.listed_obstacles + " listed obstacles at this lane";
+    const drones = entry.drone_encounters === null ? "drone timing unavailable" :
+      entry.drone_encounters ? "simulated drone traffic" : "";
+    const obstacles = entry.listed_obstacles === null ? "obstacle data unavailable" :
+      entry.listed_obstacles ? entry.listed_obstacles + " listed obstacles" : "";
     const zones = entry.published_airspace;
     const vertical = zones.length ? " · " + zones.map(zone =>
-      zone.name + " (" + zone.lower + "–" + zone.upper + ", " + {
+      zone.name + " (" + readableAltitude(zone.lower) + "–" + readableAltitude(zone.upper) + ", " + {
         possible_overlap: "possible vertical overlap",
         outside_sampled_band: "outside sampled altitude band",
         unknown: "vertical relationship unknown",
       }[zone.result] + ")").join(", ") : "";
-    item.textContent = entry.agl_ft + " ft AGL · " + drones + " · " + obstacles + vertical;
+    item.textContent = [entry.agl_ft + " ft above ground", drones, obstacles].filter(Boolean).join(" · ") + vertical;
     list.append(item);
   }
   for (const sample of altitude.terrain) {
@@ -649,24 +671,40 @@ function renderAltitude(altitude, status, list, profile) {
   }
 }
 
-function renderWeather(weather, status, list) {
-  const samples = weather.samples.filter(sample => sample.available);
-  status.textContent = samples.length
-    ? samples.length + "/" + weather.samples.length + " NWS forecast points available."
-    : "NWS forecast unavailable for this route and time.";
-  for (const sample of samples) {
+function renderWeather(weather, status, list, details) {
+  const conditions = {
+    clear: ["☀", "Clear"], cloudy: ["☁", "Cloudy"], dry: ["◌", "Mostly dry"],
+    rain: ["☂", "Rain possible"], thunder: ["ϟ", "Storms possible"],
+    low_visibility: ["≋", "Low visibility"], unknown: ["—", "Unknown"],
+  };
+  status.textContent = weather.overview;
+  if (weather.status === "unavailable") return;
+  for (const sample of weather.samples) {
     const item = document.createElement("li");
-    const label = sample.fraction === 0 ? "Start" : sample.fraction === 1 ? "End" :
-      Math.round(sample.fraction * 100) + "% along route";
+    const button = document.createElement("button");
+    button.type = "button";
+    const time = weatherClock.format(new Date(sample.at));
+    const [glyph, condition] = conditions[sample.condition] ?? conditions.unknown;
+    const icon = document.createElement("span");
+    icon.className = "weather-icon";
+    icon.setAttribute("aria-hidden", "true");
+    icon.textContent = glyph;
+    const text = document.createElement("span");
+    text.textContent = condition;
+    const label = document.createElement("small");
+    label.textContent = (sample.fraction === 0 ? "Start · " : sample.fraction === 1 ? "End · " : "") + time;
+    button.append(label, icon, text);
+    button.setAttribute("aria-pressed", "false");
     const metric = (value, suffix) => Number.isFinite(value) ? value + suffix : "unknown";
-    const gust = Number.isFinite(sample.gust_mph) ? ", gusts " + sample.gust_mph + " mph" : "";
-    const direction = Number.isFinite(sample.wind_degrees) ? ", from " + sample.wind_degrees + "°" : "";
-    const thunder = Number.isFinite(sample.thunder_pct) ? sample.thunder_pct + "%" :
-      sample.thunder_mentioned ? "in forecast" : "probability unavailable";
-    item.textContent = label + " · " + scheduledTimeFormat.format(new Date(sample.at)) +
-      " · Wind " + metric(sample.wind_mph, " mph") + gust + direction +
-      " · Visibility " + metric(sample.visibility_mi, " mi") + " · Precipitation chance " +
-      metric(sample.precipitation_pct, "%") + " · Thunder " + thunder;
+    button.addEventListener("click", () => {
+      list.querySelector('[aria-pressed="true"]')?.setAttribute("aria-pressed", "false");
+      button.setAttribute("aria-pressed", "true");
+      details.textContent = "Wind " + metric(sample.wind_mph, " mph") +
+        (Number.isFinite(sample.gust_mph) ? ", gusts " + sample.gust_mph + " mph" : "") +
+        " · Visibility " + metric(sample.visibility_mi, " mi") + " · Rain chance " +
+        metric(sample.precipitation_pct, "%") + " · Thunderstorm chance " + metric(sample.thunder_pct, "%");
+    });
+    item.append(button);
     list.append(item);
   }
 }
@@ -757,7 +795,8 @@ function renderRoute(mission, result) {
   renderTripSchedule(mission, result);
   const finding = document.querySelector("#route-finding");
   const zoneNames = result.restrictions.filter((zone) => result.findings.some((item) => item.zone_id === zone.id))
-    .map((zone) => zone.name + ([zone.lower, zone.upper].some(Boolean) ? " (" + [zone.lower, zone.upper].filter(Boolean).join("–") + ")" : ""));
+    .map((zone) => zone.name + ([zone.lower, zone.upper].some(Boolean) ?
+      " (" + [zone.lower, zone.upper].filter(Boolean).map(readableAltitude).join("–") + ")" : ""));
   const snapshot = new Date(result.airspace_retrieved_at);
   document.querySelector("#route-source-date").textContent = Number.isNaN(snapshot.getTime()) ? "" :
     " · Retrieved " + new Intl.DateTimeFormat(undefined, {dateStyle: "medium", timeZone: "UTC"}).format(snapshot) + " UTC";
@@ -765,7 +804,7 @@ function renderRoute(mission, result) {
   finding.textContent = zoneNames.length ? "The dashed segment crosses published airspace for " + zoneNames.join(", ") + "." : "";
   document.querySelector("#route-line-label").textContent = blocked ? "Segment for review" :
     result === alternateRoute ? "Selected detour" : "Candidate route";
-  document.querySelector("#route-zone-key").hidden = !result.restrictions.length;
+  document.querySelector("#route-zone-key").hidden = false;
   updateMap(mission.origin, mission.destination, result, labels);
   briefingRequest?.abort();
   briefingRequest = undefined;
@@ -878,6 +917,7 @@ briefingButton.addEventListener("click", async () => {
         origin: coordinates(origin), destination: coordinates(destination), confirmed: true,
         candidate: route === alternateRoute ? "detour" : "direct",
         pickup: pickup === null ? null : new Date(pickup).toISOString(),
+        include_weather: forecastReady,
       }),
       signal: AbortSignal.any([controller.signal, AbortSignal.timeout(23000)]),
     });

@@ -235,7 +235,6 @@ a { color: inherit; }
   .map-mouse-guide { display: none; }
   .map-touch-guide { display: block; }
 }
-.aircraft[data-delayed] { opacity: 0.5; }
 .recenter { margin-top: 0.5rem; padding: 0.25rem 0; border: 0; background: transparent; color: var(--accent); font-size: 0.78rem; }
 .recenter:hover { text-decoration: underline; }
 .attribution {
@@ -257,15 +256,6 @@ a { color: inherit; }
 .map .maplibregl-ctrl-group button + button { border-top-color: #42544a; }
 .map .maplibregl-ctrl-group button .maplibregl-ctrl-icon { filter: invert(1); }
 .map .maplibregl-ctrl-group button:hover { background: #283b31; }
-
-.aircraft { width: 17px; height: 17px; }
-.aircraft, .route-aircraft-swatch {
-  background: var(--accent);
-  clip-path: polygon(50% 0, 58% 10%, 60% 36%, 96% 64%, 96% 76%, 60% 64%, 60% 84%, 74% 93%, 74% 100%, 50% 94%, 26% 100%, 26% 93%, 40% 84%, 40% 64%, 4% 76%, 4% 64%, 40% 36%, 42% 10%);
-  pointer-events: none;
-}
-
-.aircraft-stationary { width: 8px; height: 8px; clip-path: circle(); }
 
 .delivery-stop {
   z-index: 1;
@@ -510,13 +500,21 @@ dialog input { display: block; width: 100%; margin-top: 0.5rem; padding: 0.7rem;
 .route-legend-items > span { display: inline-flex; align-items: center; gap: 0.38rem; }
 .route-legend-items > span[hidden] { display: none; }
 .route-zone-swatch { width: 0.85rem; height: 0.75rem; border: 1px dashed #ffad83; border-radius: 0.2rem; background: #ffad8333; }
-.route-aircraft-swatch { width: 0.8rem; height: 0.8rem; }
-.route-drone-swatch {
-  width: 0.65rem;
-  height: 0.65rem;
-  border: 2px solid #8bdfff;
-  transform: rotate(45deg);
+.route-traffic-icon { width: 1rem; height: 1rem; }
+.route-drone-path-swatch { width: 1rem; border-top: 2px dashed #8bdfff; }
+.route-weather-strip { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0.2rem; padding: 0; list-style: none; margin: 0.65rem 0; }
+.route-weather-strip button {
+  display: grid; align-content: start; justify-items: center; width: 100%; height: 100%;
+  gap: 0.2rem; padding: 0.35rem 0.16rem; background: #111d18; color: var(--muted);
+  border: 1px solid var(--border); border-radius: 0.5rem; font-size: 0.7rem; line-height: 1.18;
 }
+.route-weather-strip button[aria-pressed="true"] { border-color: var(--accent); color: #fff; }
+.route-weather-strip small { font-size: 0.65rem; }
+.weather-icon { color: #8bdfff; font-size: 1.15rem; line-height: 1.2; }
+#route-weather-detail:empty { display: none; }
+.menu-heading { margin: 1rem 0 0; font-size: 0.98rem; }
+#mock-menu button { position: relative; padding-right: 2.75rem; }
+#mock-menu button::after { content: "+"; position: absolute; right: 0.9rem; top: 50%; translate: 0 -50%; color: var(--accent); font-size: 1.25rem; }
 .route-context-list { margin: 0; padding-inline-start: 1.2rem; color: var(--muted); font-size: 0.85rem; }
 .route-context-list li + li { margin-top: 0.5rem; }
 .route-review details summary { cursor: pointer; color: var(--accent); font-size: 0.86rem; }

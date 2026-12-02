@@ -45,6 +45,8 @@ export function installTrafficLayer(map) {
     context.clearRect(0, 0, 32, 32);
     makeIcon(context, color, id === "sim-drone");
     map.addImage(id, context.getImageData(0, 0, 32, 32), { pixelRatio: 2 });
+    const icon = document.querySelector('[data-traffic-icon="' + id + '"]');
+    if (icon) makeIcon(icon.getContext("2d"), color, id === "sim-drone");
   }
   map.addSource(source, {
     type: "geojson", data: { type: "FeatureCollection", features: [] },
@@ -106,7 +108,7 @@ export function installTrafficLayer(map) {
     .catch(() => { droneStatus.textContent = "Simulated drones unavailable"; });
   window.setInterval(() => {
     if (drones.length && !document.hidden) draw();
-  }, 1000);
+  }, 5000);
   return (records, delayed) => {
     aircraft = records.map(({ latitude, longitude, heading }) =>
       point(longitude, latitude, { icon: "observed-plane", heading: heading ?? 0, delayed }));

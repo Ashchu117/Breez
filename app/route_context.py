@@ -2,14 +2,17 @@
 
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
+from itertools import pairwise
 from threading import BoundedSemaphore
 
 from fastapi import APIRouter, HTTPException, Response
 from pydantic import AwareDatetime, Field, model_validator
 
 from app.air_traffic import FLORIDA_EXTENT, florida_traffic
+from app.drone_traffic import DRONE_MARGIN_NM, drone_position, fleet
+from app.faa_airspace import segments_intersect
 from app.mission_contracts import Contract, Coordinates
-from app.route_altitude import altitude_review
+from app.route_altitude import altitude_review, interpolated
 from app.route_geometry import corridor_distance_nm, route_samples
 from app.route_notices import notices_review
 from app.route_simulation import distance_miles
@@ -36,6 +39,32 @@ class RouteContextRequest(Contract):
             if not timedelta(0) < self.dropoff - self.pickup <= timedelta(hours=36):
                 raise ValueError("The simulated flight window is invalid")
         return self
+
+
+def simulated_traffic(points, now):
+    nearby = 0
+    paths = []
+    segments = [((a.lon, a.lat), (b.lon, b.lat)) for a, b in pairwise(points)]
+    for drone in fleet():
+        position = drone_position(drone, now.timestamp())
+        if corridor_distance_nm(position.lat, position.lon, points) <= CORRIDOR_NM:
+            nearby += 1
+        a, b = (Coordinates(**drone[key]) for key in ("start", "end"))
+        if not any(segments_intersect((a.lon, a.lat), (b.lon, b.lat), start, end) for start, end in segments):
+            continue
+        # Keep only the sections of the intersecting track close to the preview path.
+        run = []
+        for index in range(41):
+            point = interpolated(a, b, index / 40)
+            if corridor_distance_nm(point.lat, point.lon, points) <= DRONE_MARGIN_NM:
+                run.append([point.lon, point.lat])
+            elif run:
+                if len(run) >= 2:
+                    paths.append(run)
+                run = []
+        if len(run) >= 2:
+            paths.append(run)
+    return {"nearby": nearby, "overlap_paths": paths}
 
 
 def aircraft_review(route, now):
@@ -88,6 +117,7 @@ def route_context(route: RouteContextRequest, response: Response):
             "aircraft": review_workers.submit(aircraft_review, route, now),
             "weather": review_workers.submit(route_weather, list(route_samples(route.points, 5)), start, end),
             "notices": review_workers.submit(notices_review, route.points, start, end),
+            "simulated": review_workers.submit(simulated_traffic, route.points, now),
         }
         weather = jobs["weather"].result()
         altitude = altitude_review(route.points, start, end, weather)

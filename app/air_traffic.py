@@ -1,13 +1,14 @@
 import json
 import logging
 from dataclasses import dataclass, field
+from hashlib import blake2s
 from math import isfinite
 from threading import BoundedSemaphore, Lock
 from time import monotonic, time
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
-from fastapi import APIRouter, HTTPException, Response
+from fastapi import APIRouter, Header, HTTPException, Response
 
 router = APIRouter(prefix="/api")
 logger = logging.getLogger(__name__)
@@ -168,13 +169,18 @@ def florida_traffic() -> dict:
     }
 
 
-@router.get("/air-traffic")
-def air_traffic(response: Response) -> dict:
-    response.headers["Cache-Control"] = "no-store"
+@router.get("/air-traffic", response_model=None)
+def air_traffic(response: Response, if_none_match: str | None = Header(default=None)) -> dict | Response:
+    response.headers["Cache-Control"] = "private, no-cache"
     result = florida_traffic()
     if result["observed_at"] is None:
         raise HTTPException(
             status_code=503, detail="Florida aircraft data is temporarily unavailable",
             headers={"Cache-Control": "no-store"},
         )
+    version = [(sector["observed_at"], sector["delayed"]) for sector in result["sectors"]]
+    tag = '"' + blake2s(repr(version).encode(), digest_size=8).hexdigest() + '"'
+    response.headers["ETag"] = tag
+    if if_none_match == tag:
+        return Response(status_code=304, headers=response.headers)
     return result

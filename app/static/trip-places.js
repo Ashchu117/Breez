@@ -1,4 +1,4 @@
-import { localPlaceRequest } from "./places.js?v=15";
+import { isPlace, localPlaceRequest, mergePlaces } from "./places.js?v=16";
 
 const categoryNames = {
   supermarket: "Supermarkets",
@@ -25,6 +25,7 @@ export function tripCategoryName(category) {
   return Object.hasOwn(categoryNames, value) ? categoryNames[value] : value.replaceAll("_", " ");
 }
 
-export function findTripPlaces(category, city, keyword, origin, signal) {
-  return localPlaceRequest("/api/trip-places", { category, city, keyword }, origin, signal);
+export async function findTripPlaces(category, city, keyword, origin, signal) {
+  const places = await localPlaceRequest("/api/trip-places", { category, city, keyword }, origin, signal);
+  return mergePlaces(places.filter(isPlace));
 }
