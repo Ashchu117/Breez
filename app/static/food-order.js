@@ -1,6 +1,7 @@
 import { distanceLabel, isPlace, normalized } from "./places.js?v=16";
 import { chains, restaurantLocations } from "./restaurants.js?v=4";
-import { simulateMission } from "./simulation.js?v=3";
+import { simulateMission } from "./simulation.js?v=4";
+import { normalizeDroneModel } from "./drone-models.js?v=1";
 import menus from "./food-menu.json?v=1" with { type: "json" };
 
 export function readFoodMission(mission) {
@@ -18,7 +19,7 @@ export function readFoodMission(mission) {
     if (!product || (!previous && !item.options.every(option => product.options.includes(option)))) return null;
     items.push({ ...item, name: product.name, options: previous ? [] : item.options });
   }
-  return { ...mission, items };
+  return { ...mission, items, droneModel: normalizeDroneModel(mission.droneModel) };
 }
 
 export function createFoodOrder({ onBackToModes, onSave, onRoute }) {
@@ -53,6 +54,7 @@ export function createFoodOrder({ onBackToModes, onSave, onRoute }) {
   let chainId;
   let pickup;
   let dropoff;
+  let droneModel;
   let cart;
   let step;
   let conciergeFromPicker;
@@ -291,7 +293,7 @@ export function createFoodOrder({ onBackToModes, onSave, onRoute }) {
   review.addEventListener("click", showCart);
   function currentMission() {
     return {
-      mode: "delivery", source: "mock-menu", chainId, origin: pickup,
+      mode: "delivery", source: "mock-menu", chainId, origin: pickup, droneModel,
       destination: { ...dropoff, address: dropoff.address ?? "" },
       items: cart, timing: timing.value,
     };
@@ -334,10 +336,11 @@ export function createFoodOrder({ onBackToModes, onSave, onRoute }) {
   });
 
   return {
-    open(point, mission, useAI = false) {
+    open(point, mission, useAI = false, selectedDrone = "basic") {
       conversation = undefined;
       suggestion = undefined;
       dropoff = point;
+      droneModel = normalizeDroneModel(mission?.droneModel ?? selectedDrone);
       chainId = mission?.chainId;
       pickup = mission?.origin;
       cart = mission?.items.map((item) => ({ ...item })) ?? [];

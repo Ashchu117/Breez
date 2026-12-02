@@ -7,6 +7,8 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, computed_field
 
 MissionField = Literal["origin", "destination", "cargo", "timing"]
 DeliveryTiming = Literal["As soon as possible", "Within one hour"]
+DroneModel = Literal["basic", "hawk", "phoenix"]
+DRONE_SPEEDS_MPH: dict[DroneModel, float] = {"basic": 40.0, "hawk": 65.0, "phoenix": 90.0}
 
 
 class Contract(BaseModel):
@@ -103,6 +105,7 @@ class ConfirmedRoute(Contract):
     origin: Coordinates
     destination: Coordinates
     confirmed: Literal[True]
+    drone_model: DroneModel = "basic"
 
     @field_validator("confirmed", mode="before")
     @classmethod

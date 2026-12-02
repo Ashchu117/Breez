@@ -20,7 +20,7 @@ def rectangle(west, south, east, north):
     return [(west, south), (east, south), (east, north), (west, north), (west, south)]
 
 
-def find_level_detour(points, start, end, *, arrive_by=False):
+def find_level_detour(points, start, end, *, drone_model="basic", arrive_by=False):
     if end <= start:
         return None
     origin, destination = points[0], points[-1]
@@ -66,7 +66,7 @@ def find_level_detour(points, start, end, *, arrive_by=False):
             if candidate is None and not avoid_drones:
                 return None
             continue
-        result = screen_route(candidate)
+        result = screen_route(candidate, drone_model)
         if result.eta_minutes is None:
             continue
         duration = timedelta(minutes=ceil(result.eta_minutes))

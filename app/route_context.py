@@ -14,7 +14,7 @@ from app.air_traffic import FLORIDA_EXTENT, florida_traffic
 from app.drone_traffic import DRONE_MARGIN_NM, drone_position, fleet
 from app.faa_airspace import segments_intersect
 from app.level_detour import find_level_detour
-from app.mission_contracts import Contract, Coordinates
+from app.mission_contracts import Contract, Coordinates, DroneModel
 from app.route_altitude import altitude_review, interpolated
 from app.route_geometry import corridor_distance_nm, route_samples
 from app.route_notices import notices_review
@@ -47,13 +47,13 @@ def level_facts(altitude):
     }
 
 
-def briefing_key(points, pickup, dropoff):
-    return tuple((point.lat, point.lon) for point in points), pickup, dropoff
+def briefing_key(points, pickup, dropoff, drone_model):
+    return tuple((point.lat, point.lon) for point in points), pickup, dropoff, drone_model
 
 
-def recent_briefing_facts(points, pickup, dropoff):
+def recent_briefing_facts(points, pickup, dropoff, drone_model):
     with briefing_lock:
-        item = briefing_cache.get(briefing_key(points, pickup, dropoff))
+        item = briefing_cache.get(briefing_key(points, pickup, dropoff, drone_model))
         if item and monotonic() - item[0] < 600:
             return item[1]
     return None
@@ -76,7 +76,7 @@ def remember_briefing_facts(route, report):
             "uncertain_window": sum(match["applicability"] == "time_unverified" for match in notices["matches"]),
         },
     }
-    key = briefing_key(route.points, route.pickup, route.dropoff)
+    key = briefing_key(route.points, route.pickup, route.dropoff, route.drone_model)
     with briefing_lock:
         briefing_cache[key] = (monotonic(), facts)
         briefing_cache.move_to_end(key)
@@ -88,6 +88,7 @@ class RouteContextRequest(Contract):
     points: list[Coordinates] = Field(min_length=2, max_length=512)
     pickup: AwareDatetime | None
     dropoff: AwareDatetime | None
+    drone_model: DroneModel = "basic"
     find_level_detour: bool = False
     arrive_by: bool = False
 
@@ -187,7 +188,9 @@ def route_context(route: RouteContextRequest, response: Response):
         if route.find_level_detour and altitude["level_reason"] in {
             "obstacle_above_tested_levels", "tested_levels_in_use",
         }:
-            report["level_detour"] = find_level_detour(route.points, start, end, arrive_by=route.arrive_by)
+            report["level_detour"] = find_level_detour(
+                route.points, start, end, drone_model=route.drone_model, arrive_by=route.arrive_by,
+            )
         return report
     finally:
         review_slots.release()

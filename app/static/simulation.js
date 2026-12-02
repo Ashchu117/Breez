@@ -14,7 +14,7 @@ export async function simulateMission(mission, signal, { detour = false } = {}) 
     response = await fetch(detour ? "/api/route-alternative" : "/api/route-simulation", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ...input, confirmed: true }),
+      body: JSON.stringify({ ...input, confirmed: true, drone_model: mission.droneModel }),
       signal: AbortSignal.any([signal, AbortSignal.timeout(8000)]),
     });
     result = await response.json();

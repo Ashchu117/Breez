@@ -51,6 +51,16 @@ test("changing speed, pausing and holding preserve elapsed flight progress", () 
   assert.equal(run.sample(570_000).minutesRemaining, 24);
 });
 
+test("playback keeps the selected drone's groundspeed and flight duration", () => {
+  const run = createFlightRun({ ...route, eta_minutes: 18, assumed_speed_mph: 90 });
+  run.approve(0);
+  run.setSpeed(10, 0);
+  const inFlight = run.sample(60_000);
+  assert.equal(inFlight.groundspeed, 90);
+  assert.equal(inFlight.minutesRemaining, 8);
+  assert.equal(run.sample(108_000).state, "complete");
+});
+
 test("reset clears the flown part and replay starts over without a new route", () => {
   const run = createFlightRun(route);
   run.setSpeed(100, 0);

@@ -24,6 +24,14 @@ class LevelDetourTests(TestCase):
         finish = self.start + timedelta(minutes=ceil(detour.eta_minutes))
         self.assertIsNotNone(altitude_review(detour.points, self.start, finish, weather)["selected_agl_ft"])
 
+    def test_detour_uses_selected_drone_speed(self):
+        detour = find_level_detour(
+            self.points, self.start, self.start + timedelta(minutes=25), drone_model="hawk",
+        )
+        self.assertIsNotNone(detour)
+        self.assertEqual(detour.assumed_speed_mph, 65)
+        self.assertAlmostEqual(detour.eta_minutes, detour.distance_miles / 65 * 60)
+
     def test_no_suitable_path_returns_no_detour(self):
         with patch("app.level_detour.find_detour", return_value=None):
             self.assertIsNone(find_level_detour(self.points, self.start, self.start + timedelta(minutes=41)))

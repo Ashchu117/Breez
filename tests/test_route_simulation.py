@@ -31,6 +31,7 @@ class RouteSimulationTests(TestCase):
         self.assertTrue(result.simulation)
         self.assertEqual(result.status, "no_listed_overlap")
         self.assertAlmostEqual(result.distance_miles, 12.58, places=1)
+        self.assertEqual(result.assumed_speed_mph, 40)
         self.assertAlmostEqual(result.eta_minutes, result.distance_miles * 60 / result.assumed_speed_mph)
         self.assertEqual(result.findings, [])
         self.assertTrue(result.airspace_retrieved_at)
@@ -64,7 +65,7 @@ class RouteSimulationTests(TestCase):
 
     def test_detour_around_published_faa_airspace(self):
         route = TripRouteRequest(
-            mode="trip", confirmed=True,
+            mode="trip", confirmed=True, drone_model="phoenix",
             origin={"lat": 28.18, "lon": -81.82},
             destination={"lat": 26.32, "lon": -80.09},
         )
@@ -79,7 +80,8 @@ class RouteSimulationTests(TestCase):
         self.assertGreater(len(result.points), 2)
         length = sum(distance_miles(start, end) for start, end in pairwise(result.points))
         self.assertAlmostEqual(result.distance_miles, length)
-        self.assertAlmostEqual(result.eta_minutes, length / result.assumed_speed_mph * 60)
+        self.assertEqual(result.assumed_speed_mph, 90)
+        self.assertAlmostEqual(result.eta_minutes, length / 90 * 60)
         self.assertGreaterEqual(length, direct.distance_miles)
         self.assertLess(length, direct.distance_miles * 1.1)
         for start, end in pairwise(result.points):
@@ -99,14 +101,18 @@ class RouteSimulationTests(TestCase):
         self.assertEqual(alternative_route(mission), simulate_route(mission))
 
     def test_trip_preview_uses_coordinates(self):
-        delivery = self.mission()
+        delivery = self.mission(drone_model="hawk")
         trip = TripRouteRequest(
             mode="trip",
             origin={"lat": delivery.origin.lat, "lon": delivery.origin.lon},
             destination={"lat": delivery.destination.lat, "lon": delivery.destination.lon},
             confirmed=True,
+            drone_model="hawk",
         )
-        self.assertEqual(simulate_route(trip), simulate_route(delivery))
+        result = simulate_route(trip)
+        self.assertEqual(result, simulate_route(delivery))
+        self.assertEqual(result.assumed_speed_mph, 65)
+        self.assertAlmostEqual(result.eta_minutes, result.distance_miles / 65 * 60)
 
     def test_incomplete_or_unconfirmed_missions_are_rejected(self):
         for changes in ({"timing": None}, {"confirmed": False}, {"confirmed": 1}, {"cargo": []}):

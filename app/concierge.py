@@ -93,7 +93,8 @@ BRIEFING_SYSTEM = (
     "Explain this simulated trip to someone who has never planned a flight. Use 4 to 6 short sentences "
     "in two plain paragraphs, under 1200 characters, with no markdown. Use only the supplied facts. "
     "Start with direct route or detour, distance, and estimated duration, or explain why a blocked route "
-    "has no time estimate. Say whether the path crosses any areas in the FAA's published list and "
+    "has no time estimate. Mention the selected drone and its simulated speed. "
+    "Say whether the path crosses any areas in the FAA's published list and "
     "whether any temporary restrictions overlap the travel window if that information is available. "
     "Describe the selected height in feet above the ground or explain why no tested level fits. "
     "For obstacle_above_tested_levels, mention the tallest listed obstacle and extra buffer if supplied. "
@@ -217,11 +218,11 @@ def route_briefing(payload: BriefingRequest, response: Response) -> RouteBriefin
         direct = simulate_route(payload)
         if payload.candidate == "detour" and payload.level_detour_points:
             points = payload.level_detour_points
-            reviewed = recent_briefing_facts(points, payload.pickup, payload.dropoff)
+            reviewed = recent_briefing_facts(points, payload.pickup, payload.dropoff, payload.drone_model)
             if (points[0] != direct.points[0] or points[-1] != direct.points[-1] or
                     not reviewed or reviewed["flight_level_feet_above_ground"] is None):
                 raise HTTPException(409, "Review this detour again before requesting the briefing.")
-            result = screen_route(points)
+            result = screen_route(points, payload.drone_model)
         else:
             result = alternative_route(payload, direct=direct) if payload.candidate == "detour" else direct
     except OSError:
@@ -243,6 +244,7 @@ def route_briefing(payload: BriefingRequest, response: Response) -> RouteBriefin
         "status": result.status,
         "distance_miles": round(result.distance_miles, 1),
         "eta_display": eta_display,
+        "drone_model": payload.drone_model.capitalize(),
         "assumed_speed_mph": result.assumed_speed_mph,
         "overlapping_areas": [area.name for area in result.restrictions if area.id in hit_ids][:12],
     }
@@ -251,7 +253,7 @@ def route_briefing(payload: BriefingRequest, response: Response) -> RouteBriefin
         facts["direct_status"] = direct.status
         if payload.level_detour_points:
             facts["detour_reason"] = "The previous path had no usable tested flight level."
-    reviewed = recent_briefing_facts(result.points, payload.pickup, payload.dropoff)
+    reviewed = recent_briefing_facts(result.points, payload.pickup, payload.dropoff, payload.drone_model)
     if reviewed:
         facts.update(reviewed)
     elif payload.pickup and result.eta_minutes is not None:

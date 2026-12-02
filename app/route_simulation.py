@@ -8,8 +8,10 @@ from fastapi import APIRouter, HTTPException, Response
 from app.faa_airspace import airspace_in_extent, intersects_area, nearby_airspace
 from app.florida import is_in_florida
 from app.mission_contracts import (
+    DRONE_SPEEDS_MPH,
     ConfirmedRoute,
     Coordinates,
+    DroneModel,
     RouteFinding,
     RouteRequest,
     RouteResponse,
@@ -20,7 +22,6 @@ from app.route_grid import find_detour, route_grid_bounds
 
 router = APIRouter(prefix="/api")
 EARTH_RADIUS_MILES = 3958.76
-DEMO_SPEED_MPH = 40.0
 
 
 def distance_miles(start: Coordinates, end: Coordinates) -> float:
@@ -41,8 +42,9 @@ def route_endpoints(mission: ConfirmedRoute) -> tuple[Coordinates, Coordinates]:
     return start, end
 
 
-def screen_route(points: list[Coordinates]) -> RouteResponse:
+def screen_route(points: list[Coordinates], drone_model: DroneModel = "basic") -> RouteResponse:
     retrieved_at, areas = nearby_airspace(points)
+    speed = DRONE_SPEEDS_MPH[drone_model]
     segments = list(pairwise(points))
     distance = sum(distance_miles(start, end) for start, end in segments)
     findings = [
@@ -56,8 +58,8 @@ def screen_route(points: list[Coordinates]) -> RouteResponse:
         status="blocked" if findings else "no_listed_overlap",
         points=points,
         distance_miles=distance,
-        eta_minutes=None if findings else distance / DEMO_SPEED_MPH * 60,
-        assumed_speed_mph=DEMO_SPEED_MPH,
+        eta_minutes=None if findings else distance / speed * 60,
+        assumed_speed_mph=speed,
         findings=findings,
         restrictions=areas,
         airspace_retrieved_at=retrieved_at,
@@ -65,7 +67,7 @@ def screen_route(points: list[Coordinates]) -> RouteResponse:
 
 
 def simulate_route(mission: ConfirmedRoute) -> RouteResponse:
-    return screen_route(list(route_endpoints(mission)))
+    return screen_route(list(route_endpoints(mission)), mission.drone_model)
 
 
 def alternative_route(mission: ConfirmedRoute, *, direct: RouteResponse | None = None) -> RouteResponse | None:
@@ -86,7 +88,7 @@ def alternative_route(mission: ConfirmedRoute, *, direct: RouteResponse | None =
     points = find_detour(start, end, extent, areas, distance_miles, can_connect)
     if points is None:
         return None
-    result = screen_route(points)
+    result = screen_route(points, mission.drone_model)
     return None if result.findings else result
 
 

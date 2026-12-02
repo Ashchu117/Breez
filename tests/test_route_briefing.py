@@ -1,5 +1,6 @@
 import json
 from collections import OrderedDict
+from math import ceil
 from unittest import TestCase
 from unittest.mock import patch
 
@@ -8,6 +9,7 @@ from fastapi import HTTPException, Response
 from app.concierge import route_briefing
 from app.mission_contracts import BriefingRequest, RouteBriefing
 from app.route_context import RouteContextRequest, remember_briefing_facts
+from app.route_simulation import alternative_route
 
 
 class RouteBriefingTests(TestCase):
@@ -24,12 +26,15 @@ class RouteBriefingTests(TestCase):
             for candidate, expected in (("direct", "blocked"), ("detour", "no_listed_overlap")):
                 with self.subTest(candidate=candidate):
                     response = Response()
-                    result = route_briefing(self.request(candidate), response)
+                    request = self.request(candidate).model_copy(update={"drone_model": "hawk"})
+                    result = route_briefing(request, response)
                     self.assertTrue(result.explanation)
                     self.assertEqual(response.headers["Cache-Control"], "no-store")
                     prompt = json.loads(provider.call_args.args[0])["messages"][-1]["content"]
                     facts = json.loads(prompt)
                     self.assertEqual(facts["status"], expected)
+                    self.assertEqual(facts["drone_model"], "Hawk")
+                    self.assertEqual(facts["assumed_speed_mph"], 65)
                     self.assertNotIn("28.18", prompt)
                     self.assertNotIn("-80.09", prompt)
                     if candidate == "direct":
@@ -37,7 +42,8 @@ class RouteBriefingTests(TestCase):
                         self.assertIsNone(facts["eta_display"])
                     else:
                         self.assertEqual(facts["direct_status"], "blocked")
-                        self.assertRegex(facts["eta_display"], r"^\d+ hr(?: \d+ min)?$")
+                        hours, minutes = divmod(ceil(alternative_route(request).distance_miles * 60 / 65), 60)
+                        self.assertEqual(facts["eta_display"], f"{hours} hr" + (f" {minutes} min" if minutes else ""))
 
     def test_briefing_uses_the_computed_simulated_lane(self):
         from datetime import datetime, timezone

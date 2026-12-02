@@ -2,8 +2,9 @@ import { createPlaceSearch, isPlace, searchPlaces } from "./places.js?v=16";
 import { floridaPoly, isInFlorida } from "./geography.js?v=1";
 import { startMap } from "./traffic.js?v=13";
 import { createFlightHud } from "./flight-hud.js?v=3";
-import { createFoodOrder, readFoodMission } from "./food-order.js?v=10";
-import { simulateMission } from "./simulation.js?v=3";
+import { createFoodOrder, readFoodMission } from "./food-order.js?v=11";
+import { simulateMission } from "./simulation.js?v=4";
+import { droneName, normalizeDroneModel } from "./drone-models.js?v=1";
 import { findTripPlaces, tripCategoryName } from "./trip-places.js?v=11";
 import { formatLocalInput, parseLocalInput, normalizeSchedule, estimateTripTimes, formatFlightDuration } from "./trip-schedule.js?v=2";
 
@@ -47,6 +48,7 @@ const draftList = document.querySelector("#draft-list");
 const draftStatus = document.querySelector("#draft-status");
 let draftRequest;
 let activeDraftId;
+let activeDroneModel = "basic";
 let selectedPlan;
 let selectedDestination;
 let startingPoint = null;
@@ -90,7 +92,8 @@ function loadDrafts() {
         }
       }
       const schedule = type === "trip" ? normalizeSchedule(value?.schedule) : null;
-      return [[id, { type, detail, place, mission, preview, schedule }]];
+      const droneModel = normalizeDroneModel(mission?.droneModel ?? value?.droneModel);
+      return [[id, { type, detail, place, mission, preview, schedule, droneModel }]];
     }));
   } catch {
     return new Map();
@@ -113,7 +116,7 @@ function persistDrafts() {
 
 function saveDraft(type, value) {
   activeDraftId ??= crypto.getRandomValues(new Uint32Array(4)).join("-");
-  drafts.set(activeDraftId, { ...value, type });
+  drafts.set(activeDraftId, { ...value, type, droneModel: value.mission?.droneModel ?? activeDroneModel });
   persistDrafts();
   renderDrafts();
 }
@@ -124,7 +127,7 @@ function sameLocation(first, second) {
 
 function openPlan(type, place, useAI = false, schedule) {
   if (type === "delivery") {
-    foodOrder.open(startingPoint, drafts.get(activeDraftId)?.mission, useAI);
+    foodOrder.open(startingPoint, drafts.get(activeDraftId)?.mission, useAI, activeDroneModel);
     return;
   }
   selectedPlan = type;
@@ -193,11 +196,9 @@ function renderDrafts() {
     const descriptionDetail = draft.mission
       ? draft.mission.origin.address + " · " + draft.mission.items.map((item) => `${item.quantity} × ${item.name}`).join(", ")
       : draft.place?.address;
-    if (descriptionDetail) {
-      const address = document.createElement("small");
-      address.textContent = descriptionDetail;
-      description.append(address);
-    }
+    const details = document.createElement("small");
+    details.textContent = [descriptionDetail, droneName(draft.droneModel)].filter(Boolean).join(" · ");
+    description.append(details);
     const edit = document.createElement("button");
     edit.type = "button";
     edit.textContent = draft.preview ? "Open" : "Edit";
@@ -205,6 +206,7 @@ function renderDrafts() {
     edit.addEventListener("click", () => {
       cancelDraftRestore();
       activeDraftId = id;
+      activeDroneModel = draft.droneModel;
       if (draft.preview) {
         const point = type === "trip" ? draft.preview.origin : draft.mission.destination;
         if (point) restoreRouteDraft(type, draft, point);
@@ -243,6 +245,7 @@ let reuseStartingPoint;
 
 function openPlanningModes(type, resume = false) {
   cancelDraftRestore();
+  if (!resume) activeDroneModel = normalizeDroneModel(document.querySelector('input[name="drone"]:checked')?.value);
   planToStart = type;
   reuseStartingPoint = resume;
   const delivery = type === "delivery";
@@ -331,7 +334,7 @@ simulateTrip.addEventListener("click", async () => {
   }
   const mission = {
     mode: "trip", origin: startingPoint, destination: selectedDestination,
-    useAI: !tripAssistant.hidden, schedule,
+    useAI: !tripAssistant.hidden, schedule, droneModel: activeDroneModel,
   };
   const controller = new AbortController();
   tripRequest = controller;
@@ -580,6 +583,7 @@ async function renderRouteContext(mission, result) {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         points: result.points, pickup: iso(pickup), dropoff: iso(dropoff),
+        drone_model: mission.droneModel,
         find_level_detour: !levelDetour && result.eta_minutes !== null,
         arrive_by: mission.schedule?.kind === "dropoff",
       }),
@@ -757,7 +761,7 @@ async function restoreRouteDraft(type, draft, point) {
   draftRequest = controller;
   draftStatus.textContent = "Checking your saved route…";
   const mission = type === "trip"
-    ? { mode: "trip", origin: point, destination: draft.place, schedule: draft.schedule }
+    ? { mode: "trip", origin: point, destination: draft.place, schedule: draft.schedule, droneModel: draft.droneModel }
     : { ...draft.mission, destination: point };
   try {
     const result = await simulateMission(mission, controller.signal);
@@ -785,6 +789,7 @@ function showRoute(mission, result, { detour, notice = "" } = {}) {
   detourRequest?.abort();
   detourRequest = undefined;
   routeMission = mission;
+  activeDroneModel = mission.droneModel;
   routePreviewedAt = Date.now();
   reviews.clear();
   briefings.clear();
@@ -829,7 +834,8 @@ function renderRoute(mission, result) {
     ? "" : formatFlightDuration(result.eta_minutes);
   document.querySelector("#route-assumptions").textContent = result.eta_minutes === null
     ? "Flight time is unavailable for this blocked candidate."
-    : "Assumes " + routeFormat.format(result.assumed_speed_mph) + " mph. Excludes takeoff and landing." + (trip ? "" : " Loading time is excluded.");
+    : droneName(mission.droneModel) + " at " + routeFormat.format(result.assumed_speed_mph) +
+      " mph. Excludes takeoff and landing." + (trip ? "" : " Loading time is excluded.");
   renderTripSchedule(mission, result);
   const finding = document.querySelector("#route-finding");
   const zoneNames = result.restrictions.filter((zone) => result.findings.some((item) => item.zone_id === zone.id))
@@ -961,6 +967,7 @@ briefingButton.addEventListener("click", async () => {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         origin: coordinates(origin), destination: coordinates(destination), confirmed: true,
+        drone_model: routeMission.droneModel,
         candidate: route === alternateRoute ? "detour" : "direct",
         level_detour_points: route === levelDetour ? route.points : null,
         pickup: pickup === null ? null : new Date(pickup).toISOString(),
