@@ -9,10 +9,10 @@
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@5.12.0/dist/maplibre-gl.css"
         integrity="sha384-mnM9NG1099tBMNxdDQNDKIxYcn/fmqQXFJvbT5l1MsrWvzfxBEffceBsw75/cW2R" crossorigin="anonymous">
   <link rel="icon" href="/static/breez-favicon.ico" type="image/x-icon">
-  <link rel="stylesheet" href="/static/breez.css?v=31">
+  <link rel="stylesheet" href="/static/breez.css?v=32">
   <script defer src="https://cdn.jsdelivr.net/npm/maplibre-gl@5.12.0/dist/maplibre-gl.js"
           integrity="sha384-7+0QVD3+GoeOjaW35yTmpj0FR1K45ugw4ZUY0qEFomHSmAude6e9nB6/Xy5aPnzQ" crossorigin="anonymous"></script>
-  <script type="module" src="/static/home.js?v=42"></script>
+  <script type="module" src="/static/home.js?v=43"></script>
 </head>
 <body>
   <header class="site-header">
@@ -80,6 +80,29 @@
           </div>
         </div>
       </div>
+      <section class="flight-hud" id="flight-hud" aria-labelledby="flight-hud-heading" hidden>
+        <h2 id="flight-hud-heading" tabindex="-1">Flight playback</h2>
+        <p id="flight-hud-status"></p>
+        <progress id="flight-hud-progress" value="0" max="1" aria-label="Flight progress"></progress>
+        <p id="flight-hud-distance"></p>
+        <dl class="flight-metrics">
+          <div><dt>Flight time left</dt><dd id="flight-hud-time"></dd></div>
+          <div><dt>Groundspeed</dt><dd id="flight-hud-groundspeed"></dd></div>
+          <div><dt>Flight level</dt><dd id="flight-hud-level"></dd></div>
+        </dl>
+        <p id="flight-hud-note"></p>
+        <div class="flight-controls">
+          <label for="flight-playback-speed">Playback</label>
+          <select id="flight-playback-speed">
+            <option value="demo">Demo</option>
+            <option value="1">1×</option>
+            <option value="5">5×</option>
+            <option value="10">10×</option>
+          </select>
+          <button type="button" class="text-button" id="flight-play-pause">Pause</button>
+          <button type="button" class="text-button" id="flight-reset">Reset</button>
+        </div>
+      </section>
       <p class="attribution">
         <a href="https://openfreemap.org/">OpenFreeMap</a> ·
         <a href="https://openmaptiles.org/">© OpenMapTiles</a> ·
@@ -96,6 +119,7 @@
           <span><canvas class="route-traffic-icon" width="32" height="32" data-traffic-icon="observed-plane" aria-hidden="true"></canvas>Real aircraft</span>
           <span><canvas class="route-traffic-icon" width="32" height="32" data-traffic-icon="sim-drone" aria-hidden="true"></canvas>Simulated drone</span>
           <span id="route-drone-path-key" hidden><i class="route-drone-path-swatch" aria-hidden="true"></i>Intersecting drone path</span>
+          <span id="route-flown-key" hidden><i class="route-flown-swatch" aria-hidden="true"></i>Distance flown</span>
         </div>
       </section>
     </div>
@@ -125,9 +149,9 @@
       <div class="route-review">
         <section class="route-step" aria-labelledby="briefing-title">
           <h3 id="briefing-title">AI briefing</h3>
+          <p class="form-note" id="briefing-hint">The AI can explain the route, forecast, and selected flight level.</p>
           <button class="text-button route-review-button" id="request-briefing" type="button"><span aria-hidden="true">✦</span> Explain this route</button>
           <p class="form-note" id="briefing-text" role="status"></p>
-          <p class="form-note">The AI can explain the route, forecast, and selected flight level.</p>
         </section>
         <section class="route-step" aria-labelledby="review-title">
           <h3 id="review-title">Human review</h3>

@@ -27,6 +27,47 @@ export function routeExtent(result) {
   return result.points.map(coordinate);
 }
 
+export function installFlightOverlay(map) {
+  const source = "breez-flight-progress";
+  const empty = { type: "FeatureCollection", features: [] };
+  map.addSource(source, { type: "geojson", data: empty });
+  map.addLayer({
+    id: "breez-flight-trail", type: "line", source,
+    layout: { "line-cap": "round", "line-join": "round" },
+    paint: { "line-color": "#d0fb88", "line-width": 6 },
+  });
+  const icon = document.createElement("span");
+  icon.className = "flight-marker";
+  icon.setAttribute("role", "img");
+  icon.setAttribute("aria-label", "Your simulated Breez drone");
+  icon.textContent = "✣";
+  const marker = new maplibregl.Marker({ element: icon });
+  let visible = false;
+  let lastTrail = 0;
+  return (frame) => {
+    if (!frame) {
+      if (visible) {
+        marker.remove();
+        map.getSource(source).setData(empty);
+        visible = false;
+      }
+      return;
+    }
+    marker.setLngLat(frame.position);
+    if (!visible) {
+      visible = true;
+      marker.addTo(map);
+    }
+    const now = performance.now();
+    if (frame.flown.length === 0 || frame.state !== "running" || now - lastTrail >= 55) {
+      map.getSource(source).setData(frame.flown.length < 2 ? empty : {
+        type: "FeatureCollection", features: [feature("LineString", frame.flown, "flown")],
+      });
+      lastTrail = now;
+    }
+  };
+}
+
 export function installRouteOverlay(map) {
   const overview = "breez-airspace-overview";
   const empty = { type: "FeatureCollection", features: [] };

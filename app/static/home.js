@@ -1,6 +1,7 @@
 import { createPlaceSearch, isPlace, searchPlaces } from "./places.js?v=16";
 import { floridaPoly, isInFlorida } from "./geography.js?v=1";
-import { startMap } from "./traffic.js?v=12";
+import { startMap } from "./traffic.js?v=13";
+import { createFlightHud } from "./flight-hud.js?v=1";
 import { createFoodOrder, readFoodMission } from "./food-order.js?v=10";
 import { simulateMission } from "./simulation.js?v=3";
 import { findTripPlaces, tripCategoryName } from "./trip-places.js?v=11";
@@ -519,6 +520,7 @@ const detourStatus = document.querySelector("#detour-status");
 const routeChoice = document.querySelector("#route-choice");
 const routeChoiceLabel = document.querySelector("#route-choice-label");
 const briefingButton = document.querySelector("#request-briefing");
+const briefingHint = document.querySelector("#briefing-hint");
 const briefingText = document.querySelector("#briefing-text");
 const approveRoute = document.querySelector("#approve-route");
 const holdRoute = document.querySelector("#hold-route");
@@ -527,6 +529,7 @@ const saveRouteDraft = document.querySelector("#save-route-draft");
 const saveRouteStatus = document.querySelector("#save-route-status");
 const reviews = new Map();
 const briefings = new Map();
+const attemptedBriefings = new WeakSet();
 let selectedRoute;
 let briefingRequest;
 let routeMission;
@@ -538,6 +541,9 @@ let contextRequest;
 let noticeOverlap = false;
 let forecastReady = false;
 const weatherClock = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
+const playback = createFlightHud(frame => updateMap.setFlightFrame?.(frame), () => {
+  if (selectedRoute) renderReview();
+});
 
 async function renderRouteContext(mission, result) {
   contextRequest?.abort();
@@ -599,6 +605,7 @@ async function renderRouteContext(mission, result) {
     renderAltitude(altitude, altitudeText, laneList, profile);
     renderNotices(notices, noticesText, noticesList);
     noticeOverlap = notices.matches.some(match => match.applicability === "window_overlap");
+    playback.setContext({ weather, altitude, simulated });
   } catch {
     if (!controller.signal.aborted) {
       text.textContent = "Aircraft review unavailable.";
@@ -770,6 +777,7 @@ function showRoute(mission, result, { detour, notice = "" } = {}) {
 }
 
 function renderRoute(mission, result) {
+  playback.prepare(result);
   const trip = mission.mode === "trip";
   const labels = trip ? ["Start", "Destination"] : ["Pickup", "Drop-off"];
   const blocked = result.status === "blocked";
@@ -814,6 +822,7 @@ function renderRoute(mission, result) {
   briefingText.textContent = briefings.get(result) ?? "";
   briefingButton.hidden = briefings.has(result);
   briefingButton.disabled = false;
+  briefingHint.hidden = attemptedBriefings.has(result);
   renderReview();
 }
 
@@ -871,10 +880,12 @@ function renderReview() {
   if (noticeOverlap && reviews.get(selectedRoute) === "approved") reviews.delete(selectedRoute);
   const recorded = reviews.get(selectedRoute);
   const decision = approvalUnavailable && recorded === "approved" ? undefined : recorded;
-  approveRoute.disabled = approvalUnavailable;
+  approveRoute.disabled = approvalUnavailable || (decision === "approved" && playback.started);
   approveRoute.setAttribute("aria-pressed", String(decision === "approved"));
   holdRoute.setAttribute("aria-pressed", String(decision === "held"));
-  reviewStatus.textContent = decision === "approved" ? "Approved for this simulation." :
+  reviewStatus.textContent = decision === "held" && playback.started ? "On hold. Approve again to continue." :
+    decision === "approved" && playback.started ? playback.status + "." :
+    decision === "approved" ? "Approved for this simulation." :
     decision === "held" ? "On hold for this simulation." :
     blocked ? "Only Hold is available because this route overlaps listed FAA airspace." :
     expired ? "Choose a later trip time to approve this simulation." :
@@ -891,11 +902,13 @@ approveRoute.addEventListener("click", () => {
     return;
   }
   reviews.set(selectedRoute, "approved");
+  playback.approve();
   renderReview();
 });
 holdRoute.addEventListener("click", () => {
   if (!selectedRoute) return;
   reviews.set(selectedRoute, "held");
+  playback.hold();
   renderReview();
 });
 
@@ -904,6 +917,8 @@ briefingButton.addEventListener("click", async () => {
   const route = selectedRoute;
   const controller = new AbortController();
   briefingRequest = controller;
+  attemptedBriefings.add(route);
+  briefingHint.hidden = true;
   briefingButton.disabled = true;
   briefingText.textContent = "Generating the explanation…";
   const { origin, destination } = routeMission;
@@ -993,6 +1008,7 @@ const foodOrder = createFoodOrder({
 });
 document.querySelector("#back-to-order").addEventListener("click", () => {
   const mission = routeMission;
+  playback.prepare(null);
   detourRequest?.abort();
   detourRequest = undefined;
   briefingRequest?.abort();

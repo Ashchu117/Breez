@@ -10,7 +10,7 @@ Breez is an Advanced Air Mobility prototype for the 2026 Florida Tech Showcase A
 
 - **Go somewhere.** Choose **Use AI** and use Florida Polytechnic University as your start. Try “Take me to a coffee shop near me tomorrow at 10 a.m.” Pick a result and select **Simulate trip route**. The planner supports a requested pickup time or arrival deadline.
 - **Order food.** Choose **Use AI** and use Florida Polytechnic University as your drop-off. Try “I'd like two Baconators from Wendy’s, no mayo, within one hour.” Confirm the branch and cart, then select **Simulate delivery route**. The three featured dishes per chain are for demo orders.
-- **Review a route.** For an airspace-overlap example, try a manual trip from Titusville to Cocoa Beach. If offered, select **Find a detour** to see another candidate. Select **Explain this route** for an AI briefing, then record **Approve for simulation** or **Hold**. Trip and order drafts can be saved in the current browser tab.
+- **Review and replay a route.** For an airspace-overlap example, try a manual trip from Titusville to Cocoa Beach. If offered, select **Find a detour** to see another candidate. Select **Explain this route** for an AI briefing. **Approve for simulation** starts flight playback on the map. Demo speed takes about 22 seconds on longer routes. You can pause, reset, replay, or select **Hold** to stop the run until you approve it again.
 
 ## How it works
 
@@ -54,6 +54,8 @@ Manual planning and route simulation work without the AI configuration. Use publ
 ```
 
 The suite covers trip intent, place ranking against the bundled Florida index, route simulation and briefings, and aircraft feed behavior.
+
+Run `node --test tests/flight-playback.test.mjs` with Node.js 22 or later to test the client-side flight playback.
 
 ## Code and data
 

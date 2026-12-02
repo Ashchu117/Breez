@@ -493,6 +493,7 @@ dialog input { display: block; width: 100%; margin-top: 0.5rem; padding: 0.7rem;
 .route-summary[data-status="blocked"] #hold-route[aria-pressed="true"] { box-shadow: inset 0 0 0 2px #a85b37; }
 .route-step .form-note { margin: 0.55rem 0 0; }
 .route-step .form-note:empty { display: none; }
+.route-step #briefing-hint { margin: 0 0 0.55rem; }
 .review-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .review-actions button[aria-pressed="true"] { background: var(--accent); color: var(--ink); }
 .route-step button:disabled { opacity: 0.55; cursor: default; }
@@ -502,6 +503,38 @@ dialog input { display: block; width: 100%; margin-top: 0.5rem; padding: 0.7rem;
 .route-zone-swatch { width: 0.85rem; height: 0.75rem; border: 1px dashed #ffad83; border-radius: 0.2rem; background: #ffad8333; }
 .route-traffic-icon { width: 1rem; height: 1rem; }
 .route-drone-path-swatch { width: 1rem; border-top: 2px dashed #8bdfff; }
+.route-flown-swatch { width: 1rem; border-top: 3px solid var(--accent); }
+.flight-hud {
+  position: absolute;
+  z-index: 3;
+  left: 0.9rem;
+  bottom: 2rem;
+  width: min(21rem, calc(100% - 4.2rem));
+  padding: 0.65rem 0.75rem;
+  border: 1px solid #54705e;
+  border-radius: 0.65rem;
+  background: #14221bf5;
+  font-size: 0.79rem;
+  box-shadow: 0 6px 18px #0005;
+}
+.flight-hud h2 { font-size: 0.88rem; margin: 0; }
+.flight-hud p { margin: 0.22rem 0; }
+#flight-hud-status { color: var(--accent); font-weight: 700; }
+#flight-hud-progress { display: block; width: 100%; height: 0.48rem; accent-color: var(--accent); }
+#flight-hud-distance, #flight-hud-note { color: var(--muted); }
+.flight-metrics { display: grid; grid-template-columns: 0.85fr 0.85fr 1.3fr; gap: 0.3rem; margin: 0.4rem 0; }
+.flight-metrics dt { color: var(--muted); font-size: 0.69rem; }
+.flight-metrics dd { margin: 0.1rem 0 0; font-weight: 650; }
+.flight-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem; margin-top: 0.4rem; }
+.flight-controls button, .flight-controls select { min-height: 2rem; font-size: 0.75rem; }
+.flight-controls select { color: inherit; background: var(--ink); border: 1px solid var(--border); border-radius: 0.35rem; }
+.flight-controls button:disabled { opacity: 0.55; cursor: default; }
+.flight-marker {
+  display: grid; place-items: center; width: 1.65rem; height: 1.65rem;
+  border-radius: 50%; border: 2px solid var(--ink); background: var(--accent);
+  color: var(--ink); font-weight: 800; box-shadow: 0 0 0 2px #d0fb8855;
+  pointer-events: none;
+}
 .route-weather-strip { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0.2rem; padding: 0; list-style: none; margin: 0.65rem 0; }
 .route-weather-strip button {
   display: grid; align-content: start; justify-items: center; width: 100%; height: 100%;
@@ -563,6 +596,7 @@ dialog input { display: block; width: 100%; margin-top: 0.5rem; padding: 0.7rem;
   .route-summary { border-right: 0; }
   .route-summary h2 { margin-top: 1rem; }
   .route-details { grid-template-columns: 1fr 1fr; }
+  .flight-hud { bottom: 2.6rem; left: 0.5rem; padding: 0.45rem 0.55rem; }
 }
 
 @media (prefers-reduced-motion: reduce) {

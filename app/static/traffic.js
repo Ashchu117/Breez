@@ -1,5 +1,5 @@
 import { floridaPoly } from "./geography.js?v=1";
-import { installRouteOverlay, routeExtent } from "./delivery-map.js?v=3";
+import { installFlightOverlay, installRouteOverlay, routeExtent } from "./delivery-map.js?v=4";
 import { installTrafficLayer } from "./traffic-layer.js?v=2";
 
 const title = document.querySelector("#traffic-area");
@@ -25,6 +25,7 @@ const recenter = document.querySelector("#recenter-map");
 const statewide = document.querySelector("#view-florida");
 const controlsGuide = document.querySelector("#map-controls-guide");
 const retryTraffic = document.querySelector("#retry-traffic");
+const flightHud = document.querySelector("#flight-hud");
 const MAX_SNAPSHOT_AGE = 15 * 60 * 1000;
 const timeFormatter = new Intl.DateTimeFormat(undefined, {
   timeZone: "America/New_York",
@@ -68,15 +69,24 @@ export function startMap() {
   let deliveryBounds;
   let deliveryRoute;
   let drawRoute;
+  let drawFlight;
+  let flightFrame;
   let pending;
   let ready = false;
 
   function moveToArea() {
     if (deliveryBounds) {
       const mobile = window.matchMedia("(max-width: 760px)").matches;
-      const padding = mobile ? { top: 88, right: 52, bottom: 112, left: 52 } : 110;
+      let padding = deliveryRoute ? { top: 110, right: 55, bottom: 110, left: 55 } :
+        mobile ? { top: 88, right: 52, bottom: 112, left: 52 } : 110;
+      if (flightFrame) {
+        const top = mobile ? 55 : 90;
+        const bottom = Math.min(flightHud.offsetHeight + (mobile ? 47 : 42),
+          map.getContainer().clientHeight - top - 72);
+        padding = { top, right: mobile ? 36 : 55, bottom: Math.max(0, bottom), left: mobile ? 36 : 55 };
+      }
       map.fitBounds(deliveryBounds, {
-        padding: deliveryRoute ? { top: 110, right: 55, bottom: 110, left: 55 } : padding,
+        padding,
         maxZoom: deliveryRoute ? 13 : 10,
       });
     } else map.easeTo(viewAt(center));
@@ -183,8 +193,11 @@ export function startMap() {
   map.once("load", () => {
     ready = true;
     drawRoute = installRouteOverlay(map);
+    drawFlight = installFlightOverlay(map);
     drawTraffic = installTrafficLayer(map);
     drawRoute(deliveryRoute);
+    drawFlight(flightFrame);
+    if (flightFrame) moveToArea();
     recenter.hidden = false;
     statewide.hidden = false;
     controlsGuide.hidden = false;
@@ -211,6 +224,12 @@ export function startMap() {
   };
   update.setDronePaths = (result, paths) => {
     if (deliveryRoute === result) drawRoute?.(result, paths);
+  };
+  update.setFlightFrame = (frame) => {
+    const firstFrame = frame && !flightFrame;
+    flightFrame = frame;
+    drawFlight?.(frame);
+    if (firstFrame && ready) moveToArea();
   };
   return update;
 }
