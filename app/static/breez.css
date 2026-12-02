@@ -494,6 +494,7 @@ dialog input { display: block; width: 100%; margin-top: 0.5rem; padding: 0.7rem;
 .route-step .form-note { margin: 0.55rem 0 0; }
 .route-step .form-note:empty { display: none; }
 .route-step #briefing-hint { margin: 0 0 0.55rem; }
+#briefing-text { white-space: pre-line; }
 .review-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .review-actions button[aria-pressed="true"] { background: var(--accent); color: var(--ink); }
 .route-step button:disabled { opacity: 0.55; cursor: default; }

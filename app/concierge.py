@@ -15,6 +15,7 @@ from pydantic import ValidationError
 
 from app.mission_contracts import BriefingRequest, ConciergeRequest, ExtractedMission, RouteBriefing, TripAssistRequest, TripAssistResult, TripIntent
 from app.route_altitude import altitude_review
+from app.route_context import level_facts, recent_briefing_facts
 from app.route_geometry import route_samples
 from app.route_simulation import alternative_route, simulate_route
 from app.route_weather import route_weather
@@ -89,18 +90,18 @@ PROXIMITY_REPLY = re.compile(
     r"(?:closest|nearest) to where i (?:am|started))(?: please)?"
 )
 BRIEFING_SYSTEM = (
-    "Explain Breez's computed route result to a human reviewer in two or three plain sentences. "
-    "Use only the supplied facts. For a blocked route, explain that the route crosses listed FAA "
-    "areas and give one or two supplied examples. A blocked route has no ETA. For a detour, "
-    "explain that it avoids the listed boundaries and mention the estimated time if given. "
-    "Use the supplied eta_display wording verbatim for duration, including hours when present. "
-    "For any route without overlap, specify that this is a horizontal check against a snapshot. "
-    "Say flight level and feet above the ground. Never say lane, AGL, MSL, or simulated close passes. "
-    "A supplied flight level only accounts for simulated drones and listed obstacles. "
-    "If given a forecast, explain it conversationally, including when rain or storms are possible. "
-    "Never imply the route is safe, cleared, or approved for flight, or make the review decision. "
-    "Describe only the computed checks. The interface separately lists what Breez did not check. "
-    "Return a single plain paragraph with no markdown, in 500 characters or less."
+    "Explain this simulated trip to someone who has never planned a flight. Use 4 to 6 short sentences "
+    "in two plain paragraphs, under 1200 characters, with no markdown. Use only the supplied facts. "
+    "Start with direct route or detour, distance, and estimated duration, or explain why a blocked route "
+    "has no time estimate. Say whether the path crosses any areas in the FAA's published list and "
+    "whether any temporary restrictions overlap the travel window if that information is available. "
+    "Describe the selected height in feet above the ground or explain why no tested level fits. "
+    "For obstacle_above_tested_levels, mention the tallest listed obstacle and extra buffer if supplied. "
+    "Summarize the forecast, including when rain or storms are possible. Distinguish recent real aircraft "
+    "reports from simulated drones or crossing paths. Describe coverage gaps in simple terms. "
+    "A drone path crossing does not prove that both vehicles arrive at the same time. "
+    "Avoid technical terms like horizontal screening, snapshot, AGL, MSL, or lane. "
+    "Never imply flight clearance or make the human review decision."
 )
 
 
@@ -240,19 +241,19 @@ def route_briefing(payload: BriefingRequest, response: Response) -> RouteBriefin
     if payload.candidate == "detour":
         facts["direct_distance_miles"] = round(direct.distance_miles, 1)
         facts["direct_status"] = direct.status
-    if payload.pickup and result.eta_minutes is not None:
+    reviewed = recent_briefing_facts(result.points, payload.pickup, payload.dropoff)
+    if reviewed:
+        facts.update(reviewed)
+    elif payload.pickup and result.eta_minutes is not None:
         try:
             end = payload.pickup + timedelta(minutes=ceil(result.eta_minutes))
         except OverflowError:
             raise HTTPException(422, "The simulated pickup date is out of range.") from None
         assessment = altitude_review(result.points, payload.pickup, end, {"samples": []})
-        selected = assessment["selected_agl_ft"]
-        if selected is not None:
-            rejected = sum(entry["drone_encounters"] for entry in assessment["lanes"] if entry["agl_ft"] < selected)
-            facts["flight_level_feet_above_ground"] = selected
-            facts["other_levels_with_simulated_traffic"] = bool(rejected)
+        facts.update(level_facts(assessment))
         if payload.include_weather:
             facts["forecast"] = route_weather(list(route_samples(result.points, 5)), payload.pickup, end)["overview"]
 
     body = provider_body(json.dumps(facts), RouteBriefing, BRIEFING_SYSTEM, "breez_route_briefing")
-    return request_model(body, RouteBriefing, "The AI briefing", "You can still use the route results.")
+    return request_model(body, RouteBriefing, "The AI briefing", "You can still use the route results.",
+                         max_request_bytes=7000)

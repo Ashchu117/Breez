@@ -1,7 +1,7 @@
 import { createPlaceSearch, isPlace, searchPlaces } from "./places.js?v=16";
 import { floridaPoly, isInFlorida } from "./geography.js?v=1";
 import { startMap } from "./traffic.js?v=13";
-import { createFlightHud } from "./flight-hud.js?v=2";
+import { createFlightHud } from "./flight-hud.js?v=3";
 import { createFoodOrder, readFoodMission } from "./food-order.js?v=10";
 import { simulateMission } from "./simulation.js?v=3";
 import { findTripPlaces, tripCategoryName } from "./trip-places.js?v=11";
@@ -616,7 +616,10 @@ async function renderRouteContext(mission, result) {
   } finally {
     if (contextRequest === controller) {
       contextRequest = undefined;
-      if (selectedRoute === result) renderReview();
+      if (selectedRoute === result) {
+        briefingButton.disabled = Boolean(briefingRequest);
+        renderReview();
+      }
     }
   }
 }
@@ -652,7 +655,17 @@ function renderNotices(notices, status, list) {
 
 function renderAltitude(altitude, status, list, profile) {
   const { selected_agl_ft: lane, obstacle_date: date, listed_buildings: buildings } = altitude;
-  status.textContent = (lane === null ? "No flight level was selected." : "Selected flight level: " + lane + " ft above ground.") +
+  const obstacle = { balloon: "balloon", tower: "tower", bldg: "building" }[altitude.highest_obstacle_type] ?? "obstacle";
+  const reasons = {
+    published_airspace: "The route crosses a published FAA area.",
+    no_flight_window: "This route has no flight time to check against simulated traffic.",
+    obstacle_data_unavailable: "Breez couldn’t check listed obstacles for this route.",
+    obstacle_above_tested_levels: "A listed " + obstacle + " near the path reaches " + altitude.highest_obstacle_ft +
+      " ft above ground. With the " + altitude.obstacle_buffer_ft + " ft buffer, all tested levels are too low.",
+    tested_levels_in_use: "Every tested level has a listed obstacle or a timed encounter with a simulated drone.",
+  };
+  status.textContent = (lane === null ? reasons[altitude.level_reason] ?? "No tested flight level fits this path." :
+    "Selected flight level: " + lane + " ft above ground.") +
     (date ? " FAA obstacle file " + date + " · " + buildings + " listed buildings near the path." : " FAA obstacle data unavailable.");
   for (const entry of altitude.lanes) {
     const item = document.createElement("li");
@@ -821,7 +834,7 @@ function renderRoute(mission, result) {
   saveRouteStatus.textContent = "";
   briefingText.textContent = briefings.get(result) ?? "";
   briefingButton.hidden = briefings.has(result);
-  briefingButton.disabled = false;
+  briefingButton.disabled = Boolean(contextRequest);
   briefingHint.hidden = attemptedBriefings.has(result);
   renderReview();
 }
@@ -913,7 +926,7 @@ holdRoute.addEventListener("click", () => {
 });
 
 briefingButton.addEventListener("click", async () => {
-  if (!selectedRoute || briefingRequest) return;
+  if (!selectedRoute || briefingRequest || contextRequest) return;
   const route = selectedRoute;
   const controller = new AbortController();
   briefingRequest = controller;
@@ -922,7 +935,7 @@ briefingButton.addEventListener("click", async () => {
   briefingButton.disabled = true;
   briefingText.textContent = "Generating the explanation…";
   const { origin, destination } = routeMission;
-  const { pickup } = estimateTripTimes(routeMission.schedule, route.eta_minutes, routePreviewedAt);
+  const { pickup, dropoff } = estimateTripTimes(routeMission.schedule, route.eta_minutes, routePreviewedAt);
   const coordinates = ({ lat, lon }) => ({ lat, lon });
   try {
     const response = await fetch("/api/route-briefing", {
@@ -932,6 +945,7 @@ briefingButton.addEventListener("click", async () => {
         origin: coordinates(origin), destination: coordinates(destination), confirmed: true,
         candidate: route === alternateRoute ? "detour" : "direct",
         pickup: pickup === null ? null : new Date(pickup).toISOString(),
+        dropoff: dropoff === null ? null : new Date(dropoff).toISOString(),
         include_weather: forecastReady,
       }),
       signal: AbortSignal.any([controller.signal, AbortSignal.timeout(23000)]),

@@ -126,11 +126,12 @@ class TripRouteRequest(ConfirmedRoute):
 class BriefingRequest(ConfirmedRoute):
     candidate: Literal["direct", "detour"]
     pickup: AwareDatetime | None = None
+    dropoff: AwareDatetime | None = None
     include_weather: bool = False
 
 
 class RouteBriefing(Contract):
-    explanation: str = Field(min_length=1, max_length=650)
+    explanation: str = Field(min_length=1, max_length=1400)
 
 
 class AirspaceRestriction(Contract):

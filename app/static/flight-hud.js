@@ -65,7 +65,8 @@ export function createFlightHud(draw, onStatus) {
     const height = context?.altitude?.selected_agl_ft;
     const altitude = frame.altitudeFraction === 0 ? 0 :
       Number.isFinite(height) ? Math.round(height * frame.altitudeFraction) : null;
-    setText(level, altitude === null ? "Unavailable" : altitude + " ft above ground");
+    const checked = context?.altitude && context.altitude.level_reason !== "obstacle_data_unavailable";
+    setText(level, altitude === null ? (checked ? "No level found" : "Not checked") : altitude + " ft above ground");
     if (now - lastNote >= 250 || frame.state !== "running" || lastNote === -1) {
       setText(note, routeNote(context, frame));
       lastNote = now;

@@ -147,8 +147,22 @@ def altitude_review(points, start, end, weather):
     selected = next((entry["agl_ft"] for entry in lanes if
                      entry["drone_encounters"] == 0 and entry["listed_obstacles"] == 0 and
                      not entry["published_airspace"]), None)
+    highest = max(obstacles, key=lambda obstacle: (obstacle[2], obstacle[4]), default=None)
+    reason = (
+        "selected" if selected is not None else
+        "published_airspace" if crossed else
+        "no_flight_window" if end <= start else
+        "obstacle_data_unavailable" if not stamp else
+        "obstacle_above_tested_levels" if highest and highest[2] + HEIGHT_BUFFER_FT >= max(LANES_FT_AGL) else
+        "tested_levels_in_use"
+    )
     return {
         "selected_agl_ft": selected, "lanes": lanes, "obstacle_date": stamp,
+        "level_reason": reason,
+        "listed_obstacles": len(obstacles) if stamp else None,
+        "highest_obstacle_ft": highest[2] if highest else None,
+        "highest_obstacle_type": highest[4].lower() if highest else None,
+        "obstacle_buffer_ft": HEIGHT_BUFFER_FT,
         "listed_buildings": sum(kind.startswith("BLDG") or "BUILD" in kind for *_, kind in obstacles) if stamp else None,
         "terrain": [{**sample, "estimated_msl_ft": None if selected is None or sample["ground_ft"] is None
                      else round(sample["ground_ft"] + selected)} for sample in terrain],

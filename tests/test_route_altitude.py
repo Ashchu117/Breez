@@ -42,3 +42,12 @@ class RouteAltitudeTests(TestCase):
         self.assertEqual(vertical_overlap(zone, 225, [350, 380]), "possible_overlap")
         zone.lower, zone.upper = "Surface", "400' AGL"
         self.assertEqual(vertical_overlap(zone, 225, []), "possible_overlap")
+
+    def test_disney_route_reports_the_obstacle_instead_of_a_missing_level(self):
+        start = datetime(2026, 12, 2, 2, 13, tzinfo=timezone.utc)
+        points = [Coordinates(lat=28.1477054, lon=-81.8487852), Coordinates(lat=28.387403, lon=-81.49897)]
+        report = altitude_review(points, start, start + timedelta(minutes=41), {"samples": []})
+        self.assertIsNone(report["selected_agl_ft"])
+        self.assertEqual(report["level_reason"], "obstacle_above_tested_levels")
+        self.assertEqual(report["highest_obstacle_ft"], 400)
+        self.assertEqual(report["highest_obstacle_type"], "balloon")

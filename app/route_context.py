@@ -1,9 +1,11 @@
 """Additional evidence for a selected simulated route."""
 
+from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from itertools import pairwise
-from threading import BoundedSemaphore
+from threading import BoundedSemaphore, Lock
+from time import monotonic
 
 from fastapi import APIRouter, HTTPException, Response
 from pydantic import AwareDatetime, Field, model_validator
@@ -23,6 +25,62 @@ AIRCRAFT_FRESH_SECONDS = 150
 CORRIDOR_NM = 1
 review_slots = BoundedSemaphore(3)
 review_workers = ThreadPoolExecutor(max_workers=9, thread_name_prefix="breez-review")
+briefing_cache = OrderedDict()
+briefing_lock = Lock()
+
+
+def level_facts(altitude):
+    selected = altitude["selected_agl_ft"]
+    return {
+        "flight_level_feet_above_ground": selected,
+        "flight_level_reason": altitude.get("level_reason"),
+        "listed_obstacles_near_path": altitude.get("listed_obstacles"),
+        "listed_buildings_near_path": altitude.get("listed_buildings"),
+        "highest_listed_obstacle_feet_above_ground": altitude.get("highest_obstacle_ft"),
+        "highest_listed_obstacle_type": altitude.get("highest_obstacle_type"),
+        "obstacle_buffer_feet": altitude.get("obstacle_buffer_ft"),
+        "other_levels_with_simulated_traffic": any(
+            entry.get("drone_encounters") for entry in altitude["lanes"]
+            if selected is None or entry["agl_ft"] < selected
+        ),
+    }
+
+
+def briefing_key(points, pickup, dropoff):
+    return tuple((point.lat, point.lon) for point in points), pickup, dropoff
+
+
+def recent_briefing_facts(points, pickup, dropoff):
+    with briefing_lock:
+        item = briefing_cache.get(briefing_key(points, pickup, dropoff))
+        if item and monotonic() - item[0] < 600:
+            return item[1]
+    return None
+
+
+def remember_briefing_facts(route, report):
+    aircraft, simulated, notices = (report[key] for key in ("aircraft", "simulated", "notices"))
+    facts = {
+        **level_facts(report["altitude"]),
+        "forecast": report["weather"]["overview"],
+        "real_aircraft_reports": {
+            "coverage": aircraft["status"], "near_path": aircraft.get("contact_count"),
+            "fresh_sectors": aircraft["fresh_sectors"], "total_sectors": aircraft["total_sectors"],
+        },
+        "simulated_drones_near_path_at_review": simulated["nearby"],
+        "simulated_path_crossings": len(simulated["overlap_paths"]),
+        "temporary_faa_notices": {
+            "coverage": notices["status"],
+            "overlap_trip_window": sum(match["applicability"] == "window_overlap" for match in notices["matches"]),
+            "uncertain_window": sum(match["applicability"] == "time_unverified" for match in notices["matches"]),
+        },
+    }
+    key = briefing_key(route.points, route.pickup, route.dropoff)
+    with briefing_lock:
+        briefing_cache[key] = (monotonic(), facts)
+        briefing_cache.move_to_end(key)
+        if len(briefing_cache) > 64:
+            briefing_cache.popitem(last=False)
 
 
 class RouteContextRequest(Contract):
@@ -121,6 +179,8 @@ def route_context(route: RouteContextRequest, response: Response):
         }
         weather = jobs["weather"].result()
         altitude = altitude_review(route.points, start, end, weather)
-        return {**{name: job.result() for name, job in jobs.items()}, "altitude": altitude}
+        report = {**{name: job.result() for name, job in jobs.items()}, "altitude": altitude}
+        remember_briefing_facts(route, report)
+        return report
     finally:
         review_slots.release()
