@@ -9,7 +9,7 @@
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@5.12.0/dist/maplibre-gl.css"
         integrity="sha384-mnM9NG1099tBMNxdDQNDKIxYcn/fmqQXFJvbT5l1MsrWvzfxBEffceBsw75/cW2R" crossorigin="anonymous">
   <link rel="icon" href="/static/breez-favicon.ico" type="image/x-icon">
-  <link rel="stylesheet" href="/static/breez.css?v=34">
+  <link rel="stylesheet" href="/static/breez.css?v=35">
   <script defer src="https://cdn.jsdelivr.net/npm/maplibre-gl@5.12.0/dist/maplibre-gl.js"
           integrity="sha384-7+0QVD3+GoeOjaW35yTmpj0FR1K45ugw4ZUY0qEFomHSmAude6e9nB6/Xy5aPnzQ" crossorigin="anonymous"></script>
   <script type="module" src="/static/home.js?v=46"></script>
@@ -35,6 +35,35 @@
           <span class="choice-arrow" aria-hidden="true">→</span>
         </button>
       </div>
+      <fieldset class="drone-picker">
+        <legend>Choose your drone</legend>
+        <div class="drone-options">
+          <label>
+            <input type="radio" name="drone" value="basic" checked>
+            <span class="drone-card">
+              <span class="drone-preview drone-basic" aria-hidden="true"><i></i></span>
+              <strong>Basic</strong>
+              <small>Max 40 mph</small>
+            </span>
+          </label>
+          <label>
+            <input type="radio" name="drone" value="hawk">
+            <span class="drone-card">
+              <span class="drone-preview drone-hawk" aria-hidden="true"><i></i></span>
+              <strong>Hawk</strong>
+              <small>Max 65 mph</small>
+            </span>
+          </label>
+          <label>
+            <input type="radio" name="drone" value="phoenix">
+            <span class="drone-card">
+              <span class="drone-preview drone-phoenix" aria-hidden="true"><i></i></span>
+              <strong>Phoenix</strong>
+              <small>Max 90 mph</small>
+            </span>
+          </label>
+        </div>
+      </fieldset>
       <section class="drafts" id="drafts" aria-labelledby="draft-title" hidden>
         <h2 id="draft-title">Your drafts</h2>
         <ul id="draft-list"></ul>

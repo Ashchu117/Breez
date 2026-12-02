@@ -149,6 +149,40 @@ a { color: inherit; }
 .choice-arrow { color: var(--accent); font-size: 1.3rem; transition: transform 150ms; }
 .choice:hover .choice-arrow { transform: translateX(0.2rem); }
 
+.drone-picker { min-inline-size: 0; margin: 1.45rem 0 0; padding: 0; border: 0; }
+.drone-picker legend { margin-bottom: 0.55rem; padding: 0; font-size: 0.95rem; font-weight: 700; }
+.drone-options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.5rem; }
+.drone-options label { position: relative; cursor: pointer; }
+.drone-options input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.drone-card {
+  display: grid; justify-items: center; gap: 0.2rem; padding: 0.65rem 0.2rem;
+  border: 1px solid var(--border); border-radius: 0.65rem; background: #1b2a24;
+}
+.drone-card strong { font-size: 0.9rem; }
+.drone-card small { color: var(--muted); font-size: 0.73rem; }
+.drone-options label:hover .drone-card { background: #263a2d; }
+.drone-options input:checked + .drone-card {
+  color: var(--accent); border-color: var(--accent); background: #2a3d2c;
+}
+.drone-options input:focus-visible + .drone-card { outline: 2px solid var(--accent); outline-offset: 3px; }
+.drone-preview { position: relative; width: 3.1rem; height: 1.7rem; color: var(--accent); }
+.drone-preview i {
+  position: absolute; top: 0.24rem; right: 0.18rem; width: 1.25rem; height: 1.25rem;
+  background: linear-gradient(45deg, transparent 45%, currentColor 46% 54%, transparent 55%),
+              linear-gradient(-45deg, transparent 45%, currentColor 46% 54%, transparent 55%);
+}
+.drone-preview i::before {
+  content: ""; position: absolute; top: -0.1rem; left: -0.1rem; width: 0.48rem; height: 0.48rem;
+  border-radius: 50%; background: currentColor;
+  box-shadow: 1rem 0 currentColor, 0 1rem currentColor, 1rem 1rem currentColor;
+}
+.drone-preview::before {
+  content: ""; position: absolute; top: 0.8rem; right: 1.73rem;
+  width: 0.65rem; height: 2px; background: currentColor; opacity: 0.75;
+}
+.drone-hawk::before { width: 0.85rem; box-shadow: 0.22rem -0.32rem currentColor; }
+.drone-phoenix::before { width: 1.12rem; box-shadow: 0.23rem -0.32rem currentColor, 0.15rem 0.32rem currentColor; }
+
 .map-panel { display: contents; }
 .home:not([data-route-view]) .route-legend { display: none; }
 
